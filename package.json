@@ -1,0 +1,22 @@
+{
+  "name": "tree-architecture-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Three.js toolkit for authoring deterministic procedural trees and image-derived signature assets.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test",
+    "tree": "node tools/tree-lab.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "agents": "^0.17.4",
+    "three": "^0.169.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "vite": "^6.0.3"
+  }
+}

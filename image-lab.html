@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Turn a tree photograph into a reusable Three.js signature-view asset." />
+    <title>Image Asset Lab · Tree Architecture Lab</title>
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="Primary navigation">
+      <a class="site-brand" href="/">Tree Architecture Lab <span>open toolkit</span></a>
+      <div>
+        <a href="/">Preset library</a>
+        <a href="/architecture.html">Architecture studio</a>
+        <a class="active" href="/image-lab.html">Image asset lab</a>
+      </div>
+    </nav>
+    <main class="shell">
+      <header class="masthead">
+        <div>
+          <p class="eyebrow">Image-derived workflow</p>
+          <h1>Signature-view Asset Lab</h1>
+        </div>
+        <div class="masthead-side">
+          <p class="intro">A photo-derived 2.5D builder for trees whose recognisable silhouette matters more than invented rear geometry.</p>
+          <a class="lab-switch" href="/architecture.html">Open procedural architecture studio →</a>
+        </div>
+      </header>
+
+      <section class="workspace" aria-label="Signature tree builder">
+        <aside class="controls">
+          <div class="control-group source-card">
+            <div class="section-heading"><span>01</span><h2>Reference</h2></div>
+            <label class="file-drop" for="referenceFile">
+              <strong>Choose a tree image</strong>
+              <span>Transparent PNG works best; JPG preview removal is included.</span>
+              <input id="referenceFile" type="file" accept="image/png,image/jpeg,image/webp" />
+            </label>
+            <label>Asset ID<input id="assetId" type="text" value="demo-signature-gum" spellcheck="false" /></label>
+          </div>
+
+          <div class="control-group">
+            <div class="section-heading"><span>02</span><h2>Extract</h2></div>
+            <label>Background method
+              <select id="maskMode">
+                <option value="auto">Auto (prefer image alpha)</option>
+                <option value="alpha">Existing alpha only</option>
+                <option value="background">Corner colour estimate</option>
+              </select>
+            </label>
+            <label>Background tolerance <output id="toleranceOut">58</output>
+              <input id="tolerance" type="range" min="8" max="150" value="58" />
+            </label>
+          </div>
+
+          <div class="control-group">
+            <div class="section-heading"><span>03</span><h2>Calibrate</h2></div>
+            <div class="inline-fields">
+              <label>Height (m)<input id="heightM" type="number" min="2" max="60" step="0.5" value="18" /></label>
+              <label>Depth (m)<input id="depthM" type="number" min="0.1" max="12" step="0.1" value="2.4" /></label>
+            </div>
+            <label>Parallax layers <output id="layersOut">3</output>
+              <input id="layers" type="range" min="1" max="5" step="2" value="3" />
+            </label>
+            <label>Signature-view yaw (°)<input id="yawDeg" type="number" min="-180" max="180" step="1" value="0" /></label>
+          </div>
+
+          <div class="actions">
+            <button id="exportGlb" class="primary" type="button">Export GLB</button>
+            <button id="exportMeta" type="button">Export metadata</button>
+          </div>
+        </aside>
+
+        <section class="viewer-panel">
+          <div id="viewer" class="viewer" aria-label="Interactive Three.js tree preview"></div>
+          <div class="viewer-hud">
+            <div><span>Asset</span><strong id="hudAsset">demo-signature-gum</strong></div>
+            <div><span>Geometry</span><strong id="hudGeometry">Building…</strong></div>
+            <div><span>Source</span><strong id="hudSource">Built-in reference</strong></div>
+          </div>
+          <p id="status" class="status" role="status">Preparing reference…</p>
+        </section>
+
+        <aside class="evidence">
+          <div class="section-heading"><span>04</span><h2>Asset evidence</h2></div>
+          <dl>
+            <div><dt>Extracted width</dt><dd id="metricWidth">—</dd></div>
+            <div><dt>Foreground coverage</dt><dd id="metricCoverage">—</dd></div>
+            <div><dt>Contour points</dt><dd id="metricPoints">—</dd></div>
+            <div><dt>Triangles</dt><dd id="metricTriangles">—</dd></div>
+            <div><dt>Source hash</dt><dd id="metricHash">—</dd></div>
+          </dl>
+          <div class="truth-note">
+            <strong>What this asset knows</strong>
+            <p>Silhouette, colour, measured height, authored depth and the view from which the tree is recognisable.</p>
+          </div>
+          <div class="truth-note muted">
+            <strong>What it does not infer</strong>
+            <p>Hidden branches, exact rear geometry, species, location, or collision volume. Those stay explicit course data.</p>
+          </div>
+        </aside>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

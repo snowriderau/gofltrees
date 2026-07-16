@@ -1,0 +1,51 @@
+{
+  "schema": "ff-signature-tree",
+  "schemaVersion": 1,
+  "assetId": "example-course-h10-approach-gum",
+  "assetClass": "course-specific",
+  "courseSlug": "example-course",
+  "treeRecordId": "measured-tree-184",
+  "source": {
+    "fileName": "h10-approach-gum-cutout.png",
+    "sha256": "replace-with-source-sha256",
+    "rights": {
+      "holder": "replace-with-rights-holder",
+      "kind": "owned",
+      "acquiredAt": "2026-07-16"
+    },
+    "capture": {
+      "signatureViewYawDeg": 128,
+      "notes": "Recognisable from the primary tee-to-green line."
+    }
+  },
+  "dimensions": {
+    "heightM": 18.2,
+    "crownWidthM": 14.2,
+    "authoredDepthM": 3.1
+  },
+  "rendering": {
+    "format": "glb",
+    "representation": "photo-silhouette-extrusion",
+    "parallaxLayers": 3,
+    "recommendedViewOffsetDeg": 45,
+    "triangles": 2400,
+    "threeRevision": "169"
+  },
+  "extraction": {
+    "method": "reviewed-source-alpha",
+    "tolerance": null,
+    "foregroundCoverage": 0.381,
+    "contourPoints": 96,
+    "backgroundRgb": null
+  },
+  "collision": {
+    "source": "explicit-tree-record",
+    "note": "The visual asset is not gameplay collision authority."
+  },
+  "review": {
+    "status": "pending",
+    "reviewedAt": null,
+    "notes": null
+  }
+}
+

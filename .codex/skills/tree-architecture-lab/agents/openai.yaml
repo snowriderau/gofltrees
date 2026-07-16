@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tree Architecture Lab"
+  short_description: "Author and validate image-led procedural trees"
+  default_prompt: "Use $tree-architecture-lab to turn tree reference images into a validated editable recipe and reviewed asset."

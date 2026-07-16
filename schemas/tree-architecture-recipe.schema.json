@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tree-architecture-lab.dev/schema/tree-architecture-recipe-v2.json",
+  "title": "Tree Architecture Recipe",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema", "schemaVersion", "id", "label", "seed", "architecture", "species", "heightM", "trunk", "branches", "crown", "materials"],
+  "properties": {
+    "schema": { "type": "string" },
+    "schemaVersion": { "type": "integer", "minimum": 1, "maximum": 2 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "label": { "type": "string", "minLength": 1 },
+    "seed": { "type": "integer", "minimum": 1, "maximum": 2147483646 },
+    "architecture": { "type": "string", "minLength": 1 },
+    "species": { "type": "string", "minLength": 1 },
+    "heightM": { "type": "number", "minimum": 3, "maximum": 45 },
+    "trunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "spacingM", "baseRadiusM", "lean", "curve", "clearRatio"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1, "maximum": 6 },
+        "spacingM": { "type": "number", "minimum": 0, "maximum": 8 },
+        "baseRadiusM": { "type": "number", "minimum": 0.08, "maximum": 1.5 },
+        "lean": { "type": "number", "minimum": 0, "maximum": 0.45 },
+        "curve": { "type": "number", "minimum": 0, "maximum": 0.8 },
+        "clearRatio": { "type": "number", "minimum": 0.05, "maximum": 0.82 },
+        "codominantLeaders": { "type": "integer", "minimum": 1, "maximum": 8 }
+      }
+    },
+    "branches": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["primaryPerTrunk", "lowerPerTrunk", "reach", "rise", "droop"],
+      "properties": {
+        "primaryPerTrunk": { "type": "integer", "minimum": 2, "maximum": 18 },
+        "lowerPerTrunk": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "reach": { "type": "number", "minimum": 0.25, "maximum": 1.5 },
+        "rise": { "type": "number", "minimum": -0.2, "maximum": 0.6 },
+        "droop": { "type": "number", "minimum": 0, "maximum": 0.5 },
+        "whorls": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "interiorSprays": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "attachmentScatterM": { "type": "number", "minimum": 0, "maximum": 6 },
+        "weightSag": { "type": "number", "minimum": 0, "maximum": 0.45 },
+        "forkSpread": { "type": "number", "minimum": 0.08, "maximum": 0.65 },
+        "outwardBias": { "type": "number", "minimum": 0, "maximum": 0.9 }
+      }
+    },
+    "crown": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["widthM", "depthM", "heightM", "offsetXM", "clusters", "clusterScaleM"],
+      "properties": {
+        "widthM": { "type": "number", "minimum": 1, "maximum": 55 },
+        "depthM": { "type": "number", "minimum": 1, "maximum": 50 },
+        "heightM": { "type": "number", "minimum": 1, "maximum": 45 },
+        "offsetXM": { "type": "number", "minimum": -12, "maximum": 12 },
+        "clusters": { "type": "integer", "minimum": 8, "maximum": 800 },
+        "coverageScale": {
+          "type": "number",
+          "minimum": 0.35,
+          "maximum": 2.5,
+          "description": "Multiplier for foliage-bearing terminal retention and occupied outer-branch length; it must not be implemented solely as leaf-card scale."
+        },
+        "clusterScaleM": { "type": "number", "minimum": 0.3, "maximum": 4 },
+        "needleDensity": { "type": "integer", "minimum": 120, "maximum": 1200 },
+        "alphaTest": { "type": "number", "minimum": 0.05, "maximum": 0.8 }
+      }
+    },
+    "architectureParameters": { "type": "object", "additionalProperties": true },
+    "foliage": { "type": "object", "additionalProperties": true },
+    "environment": { "type": "object", "additionalProperties": true },
+    "roots": { "type": "object", "additionalProperties": true },
+    "materials": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["bark", "foliage", "foliageTip"],
+      "properties": {
+        "bark": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "foliage": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "foliageTip": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+      }
+    }
+  }
+}

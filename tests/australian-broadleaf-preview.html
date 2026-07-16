@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Australian broadleaf family evidence</title><style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#a6b49e;color:#f3f0df;font:14px system-ui}canvas{display:block}.label{position:fixed;left:24px;top:20px;z-index:2;background:#11180fe8;border:1px solid #526342;padding:12px 15px}.label b{display:block;color:#b1dc66;font-size:18px}.label span{color:#b7bfaa}
+</style></head><body><div class="label"><b id="title"></b><span id="meta"></span></div><script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildAustralianBroadleafTree } from '/src/families/australian-broadleaf-tree.js';
+import { SIGNATURE_PRESETS, cloneRecipe, normaliseRecipe } from '/src/signature-tree-recipes.js';
+const params=new URLSearchParams(location.search);const view=params.get('view')??'front';const id=params.get('preset')??'smooth-barked-apple-open-grown';
+const recipe=normaliseRecipe(cloneRecipe(SIGNATURE_PRESETS[id]));recipe.seed=Number(params.get('seed')??recipe.seed);if(params.has('coverage'))recipe.crown.coverageScale=Number(params.get('coverage'));
+const build=buildAustralianBroadleafTree(recipe);const scene=new THREE.Scene();scene.background=new THREE.Color('#a6b49e');scene.fog=new THREE.Fog('#a6b49e',85,140);scene.add(build.group);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(60,72),new THREE.MeshStandardMaterial({color:'#304525',roughness:1}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+scene.add(new THREE.HemisphereLight('#edf3e3','#17200f',2.4));const sun=new THREE.DirectionalLight('#fff0d1',3.2);sun.position.set(-18,31,20);scene.add(sun);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.1,170);const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(recipe.crown.offsetXM*.12,recipe.heightM*.48,0);
+const distance=Math.max(recipe.heightM,recipe.crown.widthM,recipe.crown.depthM)*1.65;if(view==='top'){camera.position.set(0,distance*1.16,.01);camera.up.set(0,0,-1)}else if(view==='side'){camera.position.set(distance,recipe.heightM*.58,0)}else{camera.position.set(0,recipe.heightM*.58,distance)}camera.lookAt(controls.target);controls.update();
+document.querySelector('#title').textContent=recipe.label;document.querySelector('#meta').textContent=`seed ${recipe.seed} · ${build.triangles.toLocaleString()} triangles · ${build.drawCalls} draw calls · ${view} · coverage ${recipe.crown.coverageScale??1}`;
+renderer.setAnimationLoop(()=>renderer.render(scene,camera));addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>

@@ -1,0 +1,22 @@
+# Tree Architecture Lab
+
+Standalone Three.js tool for image-led procedural tree authoring.
+
+## Machine interface
+
+- Catalog: `npm run tree -- catalog --json`
+- Preset: `npm run tree -- show <preset-id> --json`
+- Create editable copy: `npm run tree -- new <preset-id> <output.json> --json`
+- Validate and normalise: `npm run tree -- validate <recipe.json> --json`
+- Create an evidence job: `npm run tree -- job <preset-id> --json`
+- JSON Schema: `/schemas/tree-architecture-recipe.schema.json` in the repository
+
+## Browser surfaces
+
+- `/` preset library
+- `/architecture.html?preset=<preset-id>` procedural editor
+- `/image-lab.html` image-derived 2.5D workflow
+
+## Agent rules
+
+Use at least three independent reference images for a new species/form baseline. Record the source URL and licence status. Google Images is discovery only; do not bundle an image without explicit reuse rights. Validate recipes before rendering. Review front, side and top views. Never claim support for an architecture family that the generator does not implement.

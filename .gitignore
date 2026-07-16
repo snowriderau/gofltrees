@@ -1,0 +1,20 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Local visual-QA references without redistribution permission.
+# Keep the attribution/rights manifest and rights-cleared assets tracked.
+public/references/bonnie-doon-h12.jpg
+public/references/bonnie-doon-h4.png
+public/references/diablo-course-context.jpg
+public/references/diablo-h18-source.png
+public/references/mpcc-cypress-source.png
+public/references/prairie-dunes-h12-source.png
+public/references/prairie-dunes-h15-context.jpeg
+public/references/spotted-gum-source.jpg
+public/references/tpc-sawgrass-17-source.png
+
+# Local compatibility snapshot copied from a downstream application for
+# isolated analysis; it is not part of this standalone public package.
+upstream-reference/

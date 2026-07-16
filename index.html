@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="An open procedural tree architecture toolkit for golf course creators and Three.js projects." />
+    <title>Tree Architecture Lab</title>
+  </head>
+  <body class="catalog-page">
+    <nav class="site-nav" aria-label="Primary navigation">
+      <a class="site-brand" href="/">Tree Architecture Lab <span>open toolkit</span></a>
+      <div>
+        <a class="active" href="/">Preset library</a>
+        <a href="/architecture.html">Architecture studio</a>
+        <a href="/image-lab.html">Image asset lab</a>
+      </div>
+    </nav>
+
+    <main class="catalog-shell">
+      <header class="catalog-hero">
+        <section class="hero-copy">
+          <p class="eyebrow">Open procedural tree toolkit</p>
+          <h1>Build the trees<br />a course remembers.</h1>
+          <p class="hero-intro">Browse editable tree architectures, tune them as compact deterministic recipes, and export portable Three.js assets when a baked GLB is the right delivery format.</p>
+          <div class="hero-actions">
+            <a class="button-link primary" id="heroEdit" href="/architecture.html">Edit selected preset</a>
+            <a class="button-link" href="#preset-library">Browse library</a>
+          </div>
+          <dl class="hero-metrics">
+            <div><dt>Procedural presets</dt><dd id="presetCount">—</dd></div>
+            <div><dt>Species model</dt><dd>Pinus pinea</dd></div>
+            <div><dt>Runtime output</dt><dd>2 draw calls</dd></div>
+          </dl>
+        </section>
+
+        <section class="catalog-preview" aria-label="Selected preset preview">
+          <div id="catalogViewer" class="catalog-viewer"></div>
+          <div class="preview-overlay">
+            <span id="previewCategory">Course landmark</span>
+            <h2 id="previewTitle">Bonnie Doon H12 · triple umbrella</h2>
+            <p id="previewDescription"></p>
+            <div id="previewTags" class="tag-row"></div>
+          </div>
+          <div class="preview-stats">
+            <span id="previewStructure">3 trunks</span>
+            <span id="previewEnvelope">13.8 × 8.4 m crown</span>
+            <span id="previewGeometry">Building…</span>
+          </div>
+        </section>
+      </header>
+
+      <section id="preset-library" class="library-section">
+        <div class="library-heading">
+          <div>
+            <p class="eyebrow">Preset library</p>
+            <h2>Start with a form. Keep every decision editable.</h2>
+          </div>
+          <label class="catalog-search">Search presets
+            <input id="catalogSearch" type="search" placeholder="Stone Pine, windswept, landmark…" />
+          </label>
+        </div>
+        <div id="categoryFilters" class="category-filters" aria-label="Preset categories"></div>
+        <p id="categoryDescription" class="category-description"></p>
+        <div id="presetGrid" class="preset-grid"></div>
+      </section>
+
+      <section class="workflow-section">
+        <article>
+          <p class="eyebrow">Two honest workflows</p>
+          <h2>Architecture when structure matters. Imagery when silhouette matters.</h2>
+        </article>
+        <a class="workflow-card" href="/architecture.html">
+          <span>01 · Procedural</span>
+          <strong>Architecture Studio</strong>
+          <p>Editable trunks, weighted limbs, crown envelopes, terminal foliage, seeds and iteration history.</p>
+          <em>Open studio →</em>
+        </a>
+        <a class="workflow-card" href="/image-lab.html">
+          <span>02 · Image-derived</span>
+          <strong>Signature-view Asset Lab</strong>
+          <p>Build a shallow, calibrated asset from a reviewed photograph without pretending to infer hidden geometry.</p>
+          <em>Open image lab →</em>
+        </a>
+      </section>
+
+      <footer class="catalog-footer">
+        <strong>Tree Architecture Lab</strong>
+        <p>Course-creator tooling first; a clean integration boundary for FairwayFinda later.</p>
+        <span>Standalone prototype · Three.js · deterministic recipes</span>
+      </footer>
+    </main>
+    <script type="module" src="/src/catalog.js"></script>
+  </body>
+</html>

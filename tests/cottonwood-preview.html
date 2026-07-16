@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Cottonwood family evidence</title><style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10170f;color:#f3f0df;font:14px system-ui}canvas{display:block}.label{position:fixed;left:24px;top:20px;background:#11180fd9;border:1px solid #526342;padding:12px 15px}.label b{display:block;color:#b1dc66;font-size:18px}.label span{color:#b7bfaa}
+</style></head>
+<body><div class="label"><b>Plains Cottonwood · dedicated family</b><span id="meta"></span></div><script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildCottonwoodTree } from '/src/families/cottonwood-tree.js';
+import { SIGNATURE_PRESETS, cloneRecipe, normaliseRecipe } from '/src/signature-tree-recipes.js';
+const params=new URLSearchParams(location.search);const view=params.get('view')??'front';const seed=Number(params.get('seed')??12157);
+const recipe=normaliseRecipe(cloneRecipe(SIGNATURE_PRESETS['plains-cottonwood-mature-open']));recipe.seed=seed;if(params.has('coverage'))recipe.crown.coverageScale=Number(params.get('coverage'));
+const build=buildCottonwoodTree(recipe);const scene=new THREE.Scene();scene.background=new THREE.Color('#9eae96');scene.fog=new THREE.Fog('#9eae96',70,110);scene.add(build.group);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(45,64),new THREE.MeshStandardMaterial({color:'#26391f',roughness:1}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+scene.add(new THREE.HemisphereLight('#d9e8cd','#17200f',2.1));const sun=new THREE.DirectionalLight('#fff0d1',3.1);sun.position.set(-16,27,18);scene.add(sun);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.1,140);const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,12,0);
+if(view==='top'){camera.position.set(0,54,.01);camera.up.set(0,0,-1)}else if(view==='side'){camera.position.set(46,14,0)}else{camera.position.set(0,14,46)}camera.lookAt(controls.target);controls.update();
+document.querySelector('#meta').textContent=`seed ${seed} · ${build.triangles.toLocaleString()} triangles · ${build.drawCalls} draw calls · ${view} · coverage ${recipe.crown.coverageScale}`;
+renderer.setAnimationLoop(()=>{renderer.render(scene,camera)});addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
