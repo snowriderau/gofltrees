@@ -1,5 +1,121 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
+const BARK_TEXTURE_TYPES = ['birch', 'oak', 'pine', 'willow'];
+const LEAF_TEXTURE_TYPES = ['ash', 'aspen', 'oak', 'pine'];
+export const EZ_TREE_EXPLICIT_CONTROLS = Symbol.for('tree-lab.ez-tree-explicit-controls');
+
+function normaliseTint(value, fallback = '#ffffff') {
+  if (Number.isInteger(value) && value >= 0 && value <= 0xffffff) {
+    return `#${value.toString(16).padStart(6, '0')}`;
+  }
+  if (typeof value !== 'string') return fallback;
+  const compact = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(compact)) return compact;
+  if (/^0x[0-9a-f]{6}$/.test(compact)) return `#${compact.slice(2)}`;
+  return fallback;
+}
+
+function inferTextureTypes(recipe) {
+  const identity = `${recipe.species ?? ''} ${recipe.architecture ?? ''} ${recipe.foliage?.type ?? ''}`.toLowerCase();
+  if (/pinus|pine|conifer|needle|cypress/.test(identity)) return { bark: 'pine', leaves: 'pine' };
+  if (/betula|birch/.test(identity)) return { bark: 'birch', leaves: 'aspen' };
+  if (/populus|aspen|cottonwood/.test(identity)) return { bark: 'willow', leaves: 'aspen' };
+  if (/fraxinus|\bash\b/.test(identity)) return { bark: 'oak', leaves: 'ash' };
+  if (/quercus|\boak\b/.test(identity)) return { bark: 'oak', leaves: 'oak' };
+  if (/eucalyptus|corymbia|angophora|gum/.test(identity)) return { bark: 'willow', leaves: 'oak' };
+  return { bark: 'oak', leaves: 'oak' };
+}
+
+function legacyLeafDefaults(recipe) {
+  const architecture = recipe.architecture ?? '';
+  const species = recipe.species ?? '';
+  const clusterScale = Number(recipe.crown?.clusterScaleM) || 1;
+  const terminalScale = Number(recipe.crown?.terminalPadScale) || 1;
+  const needleDensity = Number(recipe.crown?.needleDensity) || 390;
+
+  if (architecture === 'eucalypt-sympodial') {
+    return { count: 44, start: 0.08, size: 0.535, sizeVariance: 0.252 };
+  }
+  if (architecture === 'eucalypt-irregular-ascending') {
+    return { count: 46, start: 0.08, size: 0.49, sizeVariance: 0.245 };
+  }
+  if (species === 'angophora-costata') {
+    return { count: 26, start: 0.1, size: 0.26, sizeVariance: 0.308 };
+  }
+  if (species === 'ficus-macrophylla') {
+    return { count: 56, start: 0.1, size: 0.3, sizeVariance: 0.333 };
+  }
+  if (architecture === 'cottonwood-decurrent-tiered') {
+    return { count: 35, start: 0.08, size: 0.1225, sizeVariance: 0.306 };
+  }
+  if (/^quercus-/.test(species) || architecture === 'oak-open-grown-arching') {
+    const foliageScale = species === 'quercus-lobata' ? 1.03 : (species === 'quercus-virginiana' ? 1.14 : 1.12);
+    return {
+      count: species === 'quercus-virginiana' ? 24 : 22,
+      start: 0,
+      size: clusterScale * foliageScale * terminalScale * 1.18 * 0.1775,
+      sizeVariance: 0.32,
+    };
+  }
+  if (architecture === 'coastal-cypress-flagged') {
+    return { count: 48, start: 0.08, size: 0.35, sizeVariance: 0.257 };
+  }
+  if (architecture === 'scots-pine-decayed-whorls') {
+    return {
+      count: Math.round(clamp(Math.round(needleDensity / 17), 24, 40)),
+      start: 0.62,
+      size: clusterScale * 1.08 * 0.4,
+      sizeVariance: 0.3,
+    };
+  }
+  if (architecture === 'stone-pine-whorled') {
+    const terminals = Math.max(1, Number(recipe.trunk?.count) || 1) * (
+      (Number(recipe.crown?.leaderPadCopies) || 1)
+      + (Number(recipe.branches?.primaryPerTrunk) || 1) * (2 + (Number(recipe.branches?.interiorSprays) || 0))
+    );
+    return {
+      count: Math.max(1, Math.round((Number(recipe.crown?.clusters) || terminals) / (terminals * 0.68))),
+      start: 0,
+      size: clusterScale * terminalScale * 0.95,
+      sizeVariance: 0.1,
+    };
+  }
+  const terminals = Math.max(1, Number(recipe.trunk?.count) || 1) * (
+    1 + (Number(recipe.branches?.primaryPerTrunk) || 1)
+      + (recipe.crown?.includeLowerPads ? (Number(recipe.branches?.lowerPerTrunk) || 0) : 0)
+  );
+  return {
+    count: Math.max(1, Math.round((Number(recipe.crown?.clusters) || terminals) / terminals)),
+    start: 0,
+    size: clusterScale * (recipe.crown?.distributionMode === 'branch-tip-pads' ? terminalScale * 0.95 : 1),
+    sizeVariance: recipe.crown?.distributionMode === 'branch-tip-pads' ? 0.1 : 0.25,
+  };
+}
+
+function explicitControlKeys(recipe) {
+  const previous = recipe?.[EZ_TREE_EXPLICIT_CONTROLS];
+  return {
+    bark: [...(previous?.bark ?? Object.keys(recipe?.bark ?? {}))],
+    leaves: [...(previous?.leaves ?? Object.keys(recipe?.leaves ?? {}))],
+  };
+}
+
+function attachExplicitControlKeys(recipe, keys) {
+  Object.defineProperty(recipe, EZ_TREE_EXPLICIT_CONTROLS, {
+    value: { bark: [...keys.bark], leaves: [...keys.leaves] },
+    enumerable: false,
+    configurable: true,
+  });
+  return recipe;
+}
+
+export function markEzTreeControlExplicit(recipe, group, key) {
+  if (!['bark', 'leaves'].includes(group)) return recipe;
+  const keys = explicitControlKeys(recipe);
+  if (!keys[group].includes(key)) keys[group].push(key);
+  return attachExplicitControlKeys(recipe, keys);
+}
+
 export const SIGNATURE_PRESETS = {
   'bonnie-doon-h4-twin-umbrella': {
     schema: 'ff-tree-architecture',
@@ -56,6 +172,10 @@ export const SIGNATURE_PRESETS = {
       alphaTest: 0.2,
     },
     materials: { bark: '#77634b', foliage: '#1d3825', foliageTip: '#365234' },
+    leaves: {
+      type: 'pine', tint: '#cbd7c0', billboard: 'double', angle: 0, count: 6,
+      start: 0, size: 1.83, sizeVariance: 0.1, alphaTest: 0.2, roundedNormals: true,
+    },
   },
   'bonnie-doon-h12-triple-umbrella': {
     schema: 'ff-tree-architecture',
@@ -112,6 +232,10 @@ export const SIGNATURE_PRESETS = {
       alphaTest: 0.3,
     },
     materials: { bark: '#76513a', foliage: '#34492c', foliageTip: '#617149' },
+    leaves: {
+      type: 'pine', tint: '#c3cfb8', billboard: 'double', angle: 0, count: 3,
+      start: 0, size: 2.29, sizeVariance: 0.1, alphaTest: 0.3, roundedNormals: true,
+    },
   },
   'stone-pine-mature-single': {
     schema: 'ff-tree-architecture',
@@ -358,12 +482,16 @@ export const SIGNATURE_PRESETS = {
       widthM: 17.5, depthM: 14.5, heightM: 19, offsetXM: 0.2, flatness: 0.14,
       asymmetry: 0.18, cohesion: 0.61, coreFill: 0, foliageMode: 'broadleaf-twig-sprays',
       distributionMode: 'branch-order-endpoints', terminalPadScale: 0.68, terminalPadAspect: 0.78,
-      leaderPadScale: 0.84, leaderPadCopies: 1, terminalPadYMode: 'endpoint-relative',
-      domeStrength: 0, domeEdgeRatio: 0.38, includeLowerPads: true, clusters: 680,
+      leaderPadScale: 0.84, leaderPadCopies: 1, terminalPadYMode: 'dome-profile',
+      domeStrength: 0.6, domeEdgeRatio: 0.55, includeLowerPads: true, clusters: 680,
       coverageScale: 1.35, clusterScaleM: 0.86, needleDensity: 460, alphaTest: 0.18,
     },
     foliage: { type: 'broadleaf-twig-sprays', leafShape: 'deltoid-serrate', sprayDroop: 0.08 },
     materials: { bark: '#625f58', foliage: '#40583a', foliageTip: '#68765a' },
+    leaves: {
+      type: 'aspen', tint: '#c7d2b8', billboard: 'double', angle: 0, count: 35,
+      start: 0.08, size: 0.1225, sizeVariance: 0.31, alphaTest: 0.18, roundedNormals: true,
+    },
   },
   'english-oak-mature-open-course': {
     schema: 'tree-architecture-lab', schemaVersion: 2,
@@ -465,10 +593,13 @@ export const SIGNATURE_PRESETS = {
 };
 
 export function cloneRecipe(recipe) {
-  return structuredClone(recipe);
+  const cloned = structuredClone(recipe);
+  const keys = recipe?.[EZ_TREE_EXPLICIT_CONTROLS];
+  return keys ? attachExplicitControlKeys(cloned, keys) : cloned;
 }
 
 export function normaliseRecipe(input) {
+  const explicitKeys = explicitControlKeys(input);
   const recipe = cloneRecipe(input);
   recipe.seed = Math.round(clamp(recipe.seed, 1, 2147483646));
   recipe.heightM = clamp(recipe.heightM, 3, 45);
@@ -576,7 +707,41 @@ export function normaliseRecipe(input) {
   recipe.crown.clusterScaleM = clamp(recipe.crown.clusterScaleM, 0.3, 4);
   recipe.crown.needleDensity = Math.round(clamp(recipe.crown.needleDensity ?? 390, 120, 1200));
   recipe.crown.alphaTest = clamp(recipe.crown.alphaTest ?? 0.3, 0.05, 0.8);
-  return recipe;
+  const inferredTextures = inferTextureTypes(recipe);
+  const legacyMaterials = { ...(recipe.materials ?? {}) };
+  const bark = { ...(recipe.bark ?? {}) };
+  const leaves = { ...(recipe.leaves ?? {}) };
+  const leafDefaults = legacyLeafDefaults(recipe);
+  recipe.bark = {
+    type: BARK_TEXTURE_TYPES.includes(bark.type) ? bark.type : inferredTextures.bark,
+    tint: normaliseTint(bark.tint, normaliseTint(legacyMaterials.bark)),
+    flatShading: bark.flatShading === true,
+    textured: bark.textured !== false,
+    textureScale: {
+      x: clamp(bark.textureScale?.x ?? 1, 0.5, 5),
+      y: clamp(bark.textureScale?.y ?? 1, 0.5, 5),
+    },
+  };
+  recipe.leaves = {
+    type: LEAF_TEXTURE_TYPES.includes(leaves.type) ? leaves.type : inferredTextures.leaves,
+    tint: normaliseTint(leaves.tint, normaliseTint(legacyMaterials.foliage)),
+    billboard: ['single', 'double'].includes(leaves.billboard) ? leaves.billboard : 'double',
+    angle: clamp(leaves.angle ?? 0, 0, 100),
+    count: Math.round(clamp(leaves.count ?? leafDefaults.count, 0, 100)),
+    start: clamp(leaves.start ?? leafDefaults.start, 0, 1),
+    size: clamp(leaves.size ?? leafDefaults.size, 0, 10),
+    sizeVariance: clamp(leaves.sizeVariance ?? leafDefaults.sizeVariance, 0, 1),
+    alphaTest: clamp(leaves.alphaTest ?? recipe.crown.alphaTest, 0, 1),
+    roundedNormals: leaves.roundedNormals !== false,
+  };
+  recipe.materials = {
+    ...legacyMaterials,
+    bark: recipe.bark.tint,
+    foliage: recipe.leaves.tint,
+    foliageTip: normaliseTint(legacyMaterials.foliageTip, recipe.leaves.tint),
+  };
+  recipe.crown.alphaTest = clamp(recipe.leaves.alphaTest, 0.05, 0.8);
+  return attachExplicitControlKeys(recipe, explicitKeys);
 }
 
 function iterationRecipe(presetId, changes) {

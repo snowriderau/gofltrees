@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Parametric multi-trunk and crown architecture builder for premium golf-course trees." />
     <title>Tree Architecture Studio</title>
+    <style>
+      .control-help,
+      .control-use-note {
+        display: block;
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.62rem;
+        font-weight: 500;
+        line-height: 1.35;
+      }
+      .control-use-note { color: var(--gold); }
+      .control-help[hidden],
+      .control-use-note[hidden] { display: none; }
+    </style>
   </head>
   <body>
     <nav class="site-nav" aria-label="Primary navigation">
@@ -108,11 +122,13 @@
               <label>Alpha cutoff<input id="alphaTest" type="number" min="0.05" max="0.8" step="0.01" /></label>
             </div>
             <label>Leader terminal copies<input id="leaderPadCopies" type="number" min="1" max="6" step="1" /></label>
-            <label>Dome arc strength <output id="domeStrengthOut"></output>
+            <label><span id="domeStrengthLabel">Dome arc strength</span><output id="domeStrengthOut"></output>
               <input id="domeStrength" type="range" min="0" max="100" step="1" />
+              <small id="domeStrengthHelp" class="control-help"></small>
             </label>
-            <label>Dome edge height <output id="domeEdgeRatioOut"></output>
+            <label><span id="domeEdgeRatioLabel">Dome edge height</span><output id="domeEdgeRatioOut"></output>
               <input id="domeEdgeRatio" type="range" min="18" max="72" step="1" />
+              <small id="domeEdgeRatioHelp" class="control-help"></small>
             </label>
             <label>Spray reach / size (m)
               <input id="clusterScale" type="range" min="50" max="300" step="5" />
@@ -126,13 +142,71 @@
             <label>Crown cohesion <output id="cohesionOut"></output>
               <input id="cohesion" type="range" min="0" max="100" step="1" />
             </label>
-            <label>Connected crown core <output id="coreFillOut"></output>
+            <label><span id="coreFillLabel">Connected crown core</span><output id="coreFillOut"></output>
               <input id="coreFill" type="range" min="0" max="100" step="1" />
+              <small id="coreFillHelp" class="control-help"></small>
             </label>
           </div>
 
           <div class="control-group">
-            <div class="section-heading"><span>05</span><h2>Family mechanics</h2></div>
+            <div class="section-heading"><span>05</span><h2>Bark</h2></div>
+            <div class="inline-fields">
+              <label>Type
+                <select id="barkType">
+                  <option value="birch">Birch</option>
+                  <option value="oak">Oak</option>
+                  <option value="pine">Pine</option>
+                  <option value="willow">Willow</option>
+                </select>
+              </label>
+              <label>Tint<input id="barkTint" type="color" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Flat Shading<input id="barkFlatShading" type="checkbox" /></label>
+              <label>Textured<input id="barkTextured" type="checkbox" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Texture Scale X<input id="barkTextureScaleX" type="number" min="0.5" max="5" step="0.1" /></label>
+              <label>Texture Scale Y<input id="barkTextureScaleY" type="number" min="0.5" max="5" step="0.1" /></label>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="section-heading"><span>06</span><h2>Leaves</h2></div>
+            <div class="inline-fields">
+              <label>Type
+                <select id="leafType">
+                  <option value="ash">Ash</option>
+                  <option value="aspen">Aspen</option>
+                  <option value="oak">Oak</option>
+                  <option value="pine">Pine</option>
+                </select>
+              </label>
+              <label>Tint<input id="leafTint" type="color" /></label>
+            </div>
+            <label>Billboard
+              <select id="leafBillboard">
+                <option value="single">Single</option>
+                <option value="double">Double</option>
+              </select>
+            </label>
+            <div class="inline-fields three-fields">
+              <label>Angle<input id="leafAngle" type="number" min="0" max="100" step="1" /></label>
+              <label>Count<input id="leafCount" type="number" min="0" max="100" step="1" /></label>
+              <label>Start<input id="leafStart" type="number" min="0" max="1" step="0.01" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Size<input id="leafSize" type="number" min="0" max="10" step="0.1" /></label>
+              <label>Size Variance<input id="leafSizeVariance" type="number" min="0" max="1" step="0.01" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Alpha Test<input id="leafAlphaTest" type="number" min="0" max="1" step="0.01" /></label>
+              <label>Rounded Normals<input id="leafRoundedNormals" type="checkbox" /></label>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="section-heading"><span>07</span><h2>Family mechanics</h2></div>
             <p id="capabilityNote" class="field-note">Controls are enabled only when the selected architecture consumes them.</p>
             <div class="inline-fields three-fields">
               <label>Leaders<input id="leaderCount" type="number" min="1" max="8" step="1" /></label>
@@ -175,7 +249,7 @@
         </section>
 
         <aside class="evidence architecture-evidence">
-          <div class="section-heading"><span>05</span><h2>Structural readout</h2></div>
+          <div class="section-heading"><span>08</span><h2>Structural readout</h2></div>
           <dl>
             <div><dt>Tree height</dt><dd id="metricHeight">—</dd></div>
             <div><dt>Crown envelope</dt><dd id="metricCrown">—</dd></div>
@@ -197,7 +271,7 @@
             <p>Keep reusable bark, branch, foliage and LOD modules in the shared library. Store each landmark as a small parameter recipe plus authored orientation.</p>
           </div>
           <div class="iteration-panel">
-            <div class="section-heading"><span>06</span><h2>Build iterations</h2></div>
+            <div class="section-heading"><span>09</span><h2>Build iterations</h2></div>
             <label>
               What changed?
               <input id="iterationNote" type="text" placeholder="e.g. crown starts higher" />

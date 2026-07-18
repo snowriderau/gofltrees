@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  variedLeafSize,
+} from '../tree-textures.js';
 
 // Dedicated mature-oak builder. The oak silhouette is authored as a graph of
 // load-bearing paths: fused bole -> unequal codominants -> arching scaffolds ->
@@ -312,12 +320,14 @@ function addLeafQuad(buffers, center, normal, longAxis, halfLength, halfWidth, c
     vertexOffset, vertexOffset + 1, vertexOffset + 2,
     vertexOffset, vertexOffset + 2, vertexOffset + 3,
   );
+  buffers.uvs.push(0.5, 1, 1, 0.5, 0.5, 0, 0, 0.5);
 }
 
-function addBroadleafSpray(buffers, center, radius, profile, recipe, random, shade) {
+function addBroadleafSpray(buffers, center, radius, profile, recipe, random, shade, leafControls) {
   const baseColor = new THREE.Color(recipe.materials.foliage);
   const tipColor = new THREE.Color(recipe.materials.foliageTip);
-  const leafCount = recipe.species === 'quercus-virginiana' ? 24 : 22;
+  const legacyLeafCount = recipe.species === 'quercus-virginiana' ? 24 : 22;
+  const leafCount = leafControls.countIsExplicit ? leafControls.count : legacyLeafCount;
   for (let index = 0; index < leafCount; index += 1) {
     const theta = random() * Math.PI * 2;
     const z = random() * 2 - 1;
@@ -335,8 +345,8 @@ function addBroadleafSpray(buffers, center, radius, profile, recipe, random, sha
     ).normalize();
     let longAxis = new THREE.Vector3().crossVectors(normal, new THREE.Vector3(0, 1, 0));
     if (longAxis.lengthSq() < 0.01) longAxis.set(1, 0, 0);
-    longAxis.normalize().applyAxisAngle(normal, random() * Math.PI * 2);
-    const leafLength = radius * (0.14 + random() * 0.075);
+    longAxis.normalize().applyAxisAngle(normal, leafControls.angleRadians + random() * Math.PI * 2);
+    const leafLength = variedLeafSize(radius * (0.14 + random() * 0.075), leafControls, random);
     const speciesWidth = recipe.species === 'quercus-virginiana' ? 0.42 : 0.58;
     const leafWidth = leafLength * speciesWidth * (0.82 + random() * 0.25);
     const color = baseColor.clone()
@@ -347,13 +357,25 @@ function addBroadleafSpray(buffers, center, radius, profile, recipe, random, sha
 }
 
 function foliageGeometryFromAnchors(recipe, profile, anchors) {
-  const buffers = { positions: [], colors: [], indices: [] };
+  const buffers = { positions: [], colors: [], uvs: [], indices: [] };
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: recipe.species === 'quercus-virginiana' ? 24 : 22,
+    start: 0,
+    size: recipe.crown.clusterScaleM * 0.18,
+    sizeVariance: 0,
+    angle: 0,
+  });
   const groups = new Map();
   for (const anchor of anchors) {
     if (!groups.has(anchor.subtreeId)) groups.set(anchor.subtreeId, []);
     groups.get(anchor.subtreeId).push(anchor);
   }
-  const groupList = [...groups.entries()];
+  const groupList = [...groups.entries()].map(([id, group]) => [
+    id,
+    leafControls.startIsExplicit
+      ? group.slice(Math.floor(group.length * leafControls.start))
+      : group,
+  ]).filter(([, group]) => group.length > 0);
   const coverageScale = THREE.MathUtils.clamp(recipe.crown.coverageScale ?? 1, 0.35, 2.5);
   const terminalAnchors = anchors.filter((anchor) => anchor.terminal);
   const bearerAnchors = anchors.filter((anchor) => !anchor.terminal);
@@ -403,7 +425,7 @@ function foliageGeometryFromAnchors(recipe, profile, anchors) {
       * (anchor.terminal ? 1.08 : 0.94)
       * (anchor.scale ?? 1)
       * (recipe.crown.terminalPadScale ?? 0.75);
-    addBroadleafSpray(buffers, center, sprayRadius, profile, recipe, random, anchor.shade ?? 0.68);
+    addBroadleafSpray(buffers, center, sprayRadius, profile, recipe, random, anchor.shade ?? 0.68, leafControls);
   }
 
   for (let index = guaranteed.length; index < requested; index += 1) {
@@ -433,11 +455,12 @@ function foliageGeometryFromAnchors(recipe, profile, anchors) {
       (random() - 0.48) * lobeSpread * profile.leafAspect,
       (random() - 0.5) * lobeSpread * 1.22,
     ));
-    addBroadleafSpray(buffers, center, sprayRadius, profile, recipe, random, anchor.shade ?? 0.65);
+    addBroadleafSpray(buffers, center, sprayRadius, profile, recipe, random, anchor.shade ?? 0.65, leafControls);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(buffers.positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(buffers.colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(buffers.uvs, 2));
   geometry.setIndex(buffers.indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
@@ -841,21 +864,17 @@ export function buildOakTree(recipe) {
   const barkGeometry = mergeGeometries(barkGeometries, false);
   const foliageBuild = foliageGeometryFromAnchors(recipe, profile, foliageAnchors);
   const foliageGeometry = foliageBuild.geometry;
+  applyRoundedFoliageNormals(foliageGeometry, recipe);
   for (const geometry of barkGeometries) geometry.dispose();
   barkGeometry.computeBoundingSphere();
 
-  const barkMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const barkMaterial = createTreeBarkMaterial(recipe, {
     vertexColors: true,
     roughness: 0.97,
-    metalness: 0,
   });
-  const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const foliageMaterial = createTreeFoliageMaterial(recipe, {
     vertexColors: true,
-    side: THREE.DoubleSide,
     roughness: 0.9,
-    metalness: 0,
     emissive: recipe.materials.foliage,
     emissiveIntensity: 0.14,
   });
@@ -881,6 +900,7 @@ export function buildOakTree(recipe) {
     'crown.widthM', 'crown.depthM', 'crown.heightM', 'crown.offsetXM', 'crown.clusters',
     'crown.clusterScaleM', 'crown.terminalPadScale', 'crown.coverageScale',
     'materials.bark', 'materials.foliage', 'materials.foliageTip',
+    ...ezTreeTextureControlPaths(recipe),
   ];
   group.userData = {
     treeArchitecture: recipe,

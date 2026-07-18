@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  variedLeafSize,
+} from '../tree-textures.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -580,7 +588,7 @@ function colorWoodGeometries(geometries, recipe, family) {
   }
 }
 
-function addLeaf(positions, colors, indices, center, longAxis, widthAxis, length, width, color) {
+function addLeaf(positions, colors, uvs, indices, center, longAxis, widthAxis, length, width, color) {
   const baseIndex = positions.length / 3;
   const tipA = center.clone().addScaledVector(longAxis, length * -0.52);
   const sideA = center.clone().addScaledVector(widthAxis, width * 0.5).addScaledVector(longAxis, -length * 0.04);
@@ -591,21 +599,31 @@ function addLeaf(positions, colors, indices, center, longAxis, widthAxis, length
     colors.push(color.r, color.g, color.b);
   }
   indices.push(baseIndex, baseIndex + 1, baseIndex + 3, baseIndex + 1, baseIndex + 2, baseIndex + 3);
+  uvs.push(0.5, 1, 1, 0.5, 0.5, 0, 0, 0.5);
 }
 
 function buildLeafGeometry(recipe, family, sprays) {
   const positions = [];
   const colors = [];
+  const uvs = [];
   const indices = [];
   // Coverage changes the number of retained foliage-bearing spray sites in
   // the branch graph. Each retained twig keeps a stable leaf packet density.
-  const leavesPerSpray = family === 'river' ? 44 : 46;
+  const legacyLeavesPerSpray = family === 'river' ? 44 : 46;
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: legacyLeavesPerSpray,
+    start: 0.08,
+    size: family === 'river' ? 0.53 : 0.49,
+    sizeVariance: 0,
+    angle: 0,
+  });
+  const leavesPerSpray = leafControls.countIsExplicit ? leafControls.count : legacyLeavesPerSpray;
   const dark = new THREE.Color(recipe.materials.foliage).multiplyScalar(family === 'river' ? 0.48 : 0.64);
   const tip = new THREE.Color(recipe.materials.foliageTip).multiplyScalar(family === 'river' ? 0.58 : 0.7);
   for (const spray of sprays) {
     const random = randomFor(recipe, `${spray.eventId}/leaves`);
     for (let index = 0; index < leavesPerSpray; index += 1) {
-      const t = 0.08 + random() * 0.9;
+      const t = leafControls.start + random() * (1 - leafControls.start);
       const center = spray.curve.getPoint(t);
       const tangent = spray.curve.getTangent(t).normalize();
       const around = random() * Math.PI * 2;
@@ -638,17 +656,20 @@ function buildLeafGeometry(recipe, family, sprays) {
         : new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize();
       let widthAxis = new THREE.Vector3().crossVectors(longAxis, planeGuide).normalize();
       if (widthAxis.lengthSq() < 0.01) widthAxis = new THREE.Vector3(1, 0, 0);
+      if (leafControls.angleIsExplicit) widthAxis.applyAxisAngle(longAxis, leafControls.angleRadians);
       // Gameplay LOD: each blade represents a tiny overlapping leaf packet.
       // The lanceolate silhouette is explicit geometry, not an alpha card.
-      const length = family === 'river' ? 0.4 + random() * 0.27 : 0.37 + random() * 0.24;
+      const legacyLength = family === 'river' ? 0.4 + random() * 0.27 : 0.37 + random() * 0.24;
+      const length = variedLeafSize(legacyLength, leafControls, random);
       const width = length * (family === 'river' ? 0.22 + random() * 0.08 : 0.24 + random() * 0.08);
       const color = dark.clone().lerp(tip, 0.08 + random() * 0.34);
-      addLeaf(positions, colors, indices, center, longAxis, widthAxis, length, width, color);
+      addLeaf(positions, colors, uvs, indices, center, longAxis, widthAxis, length, width, color);
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
@@ -680,22 +701,18 @@ export function buildEucalyptTree(recipe) {
   colorWoodGeometries(wood, recipe, family);
   const woodGeometry = mergeGeometries(wood, false);
   const foliageGeometry = buildLeafGeometry(recipe, family, sprays);
-  if (!woodGeometry || foliageGeometry.getAttribute('position').count === 0) {
+  applyRoundedFoliageNormals(foliageGeometry, recipe);
+  if (!woodGeometry) {
     throw new Error(`Unable to build ${family} eucalypt geometry`);
   }
 
-  const woodMaterial = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
+  const woodMaterial = createTreeBarkMaterial(recipe, {
     vertexColors: true,
     roughness: family === 'river' ? 0.91 : 0.82,
-    metalness: 0,
   });
-  const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
+  const foliageMaterial = createTreeFoliageMaterial(recipe, {
     vertexColors: true,
     roughness: 0.86,
-    metalness: 0,
-    side: THREE.DoubleSide,
   });
 
   const group = new THREE.Group();
@@ -722,6 +739,7 @@ export function buildEucalyptTree(recipe) {
     'branches.weightSag', 'branches.forkSpread', 'branches.continuationBias',
     'branches.tipRecovery', 'branches.torsion', 'branches.hierarchyDepth', 'branches.branchOrders',
     'crown.widthM', 'crown.depthM', 'crown.coverageScale',
+    ...ezTreeTextureControlPaths(recipe),
   ];
   activeControls.push('trunk.clearRatio');
   if (family === 'river') activeControls.push('crown.offsetXM');

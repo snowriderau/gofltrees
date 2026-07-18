@@ -9,6 +9,7 @@ import {
   BUILT_IN_ITERATIONS,
   SIGNATURE_PRESETS,
   cloneRecipe,
+  markEzTreeControlExplicit,
   normaliseRecipe,
   recipeSummary,
 } from './signature-tree-recipes.js';
@@ -29,8 +30,8 @@ for (const [id, preset] of Object.entries(SIGNATURE_PRESETS)) {
 }
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x151c16);
-scene.fog = new THREE.FogExp2(0x151c16, 0.008);
+scene.background = new THREE.Color(0xaed5f2);
+scene.fog = new THREE.FogExp2(0xc5ddf0, 0.0045);
 
 const viewer = byId('viewer');
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 350);
@@ -47,6 +48,8 @@ if (requestedView === 'front') {
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.16;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewer.append(renderer.domElement);
@@ -58,8 +61,8 @@ controls.minDistance = 7;
 controls.maxDistance = 110;
 controls.maxPolarAngle = Math.PI * 0.495;
 
-scene.add(new THREE.HemisphereLight(0xdfe8d3, 0x273024, 2.1));
-const sun = new THREE.DirectionalLight(0xffe8bb, 3.2);
+scene.add(new THREE.HemisphereLight(0xf4f9ff, 0x61784e, 2.35));
+const sun = new THREE.DirectionalLight(0xffecd0, 3.15);
 sun.position.set(-24, 35, 22);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -69,28 +72,73 @@ sun.shadow.camera.top = 36;
 sun.shadow.camera.bottom = -8;
 scene.add(sun);
 
+const fillLight = new THREE.DirectionalLight(0xc9dcff, 1.2);
+fillLight.position.set(24, 18, -20);
+scene.add(fillLight);
+
+const crownRimLight = new THREE.DirectionalLight(0xe2f1d5, 0.7);
+crownRimLight.position.set(2, 28, -30);
+scene.add(crownRimLight);
+
 const ground = new THREE.Mesh(
   new THREE.CircleGeometry(85, 96),
-  new THREE.MeshStandardMaterial({ color: 0x2d4728, roughness: 0.97 }),
+  new THREE.MeshStandardMaterial({ color: 0x789c5b, roughness: 0.97 }),
 );
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
-const grid = new THREE.GridHelper(100, 100, 0x667d5e, 0x3c4d37);
+const grid = new THREE.GridHelper(100, 100, 0x97b47e, 0x688c55);
 grid.position.y = 0.012;
 grid.material.transparent = true;
-grid.material.opacity = 0.2;
+grid.material.opacity = 0.24;
 scene.add(grid);
 
-let workingRecipe = loadWorkingRecipe();
+let workingRecipe = normaliseRecipe(loadWorkingRecipe());
 let currentBuild = null;
 let rebuildTimer = null;
+
+const EZ_TREE_CONTROL_IDS = [
+  'barkType', 'barkTint', 'barkFlatShading', 'barkTextured',
+  'barkTextureScaleX', 'barkTextureScaleY',
+  'leafType', 'leafTint', 'leafBillboard', 'leafAngle', 'leafCount', 'leafStart',
+  'leafSize', 'leafSizeVariance', 'leafAlphaTest', 'leafRoundedNormals',
+];
+
+const EZ_TREE_EXPLICIT_KEYS = {
+  barkType: ['bark', 'type'],
+  barkTint: ['bark', 'tint'],
+  barkFlatShading: ['bark', 'flatShading'],
+  barkTextured: ['bark', 'textured'],
+  barkTextureScaleX: ['bark', 'textureScale'],
+  barkTextureScaleY: ['bark', 'textureScale'],
+  leafType: ['leaves', 'type'],
+  leafTint: ['leaves', 'tint'],
+  leafBillboard: ['leaves', 'billboard'],
+  leafAngle: ['leaves', 'angle'],
+  leafCount: ['leaves', 'count'],
+  leafStart: ['leaves', 'start'],
+  leafSize: ['leaves', 'size'],
+  leafSizeVariance: ['leaves', 'sizeVariance'],
+  leafAlphaTest: ['leaves', 'alphaTest'],
+  leafRoundedNormals: ['leaves', 'roundedNormals'],
+};
 
 const ALWAYS_ACTIVE_CONTROLS = [
   'assetId', 'seed', 'heightM', 'trunkCount', 'trunkSpacing', 'baseRadius', 'clearRatio',
   'trunkLean', 'trunkCurve', 'primaryBranches', 'lowerBranches', 'branchReach', 'branchRise',
   'branchDroop', 'attachmentScatter', 'weightSag', 'forkSpread',
   'crownWidth', 'crownDepth', 'crownHeight', 'crownOffset', 'clusters', 'clusterScale', 'asymmetry',
+  ...EZ_TREE_CONTROL_IDS,
+];
+
+const COTTONWOOD_ACTIVE_CONTROLS = [
+  'assetId', 'seed', 'heightM', 'baseRadius', 'clearRatio', 'trunkLean', 'trunkCurve',
+  'primaryBranches', 'lowerBranches', 'branchReach', 'branchRise', 'branchDroop',
+  'interiorSprays', 'attachmentScatter', 'weightSag', 'forkSpread',
+  'crownWidth', 'crownDepth', 'crownHeight', 'crownOffset', 'clusters', 'needleDensity',
+  'clusterScale', 'asymmetry', 'coreFill', 'hierarchyDepth', 'continuationBias',
+  'planTorsion', 'tipRecovery', 'coverageScale', 'quickCoverageScale',
+  ...EZ_TREE_CONTROL_IDS,
 ];
 
 const CONTROL_RECIPE_PATHS = {
@@ -109,6 +157,12 @@ const CONTROL_RECIPE_PATHS = {
   domeStrength: ['crown.domeStrength'], domeEdgeRatio: ['crown.domeEdgeRatio'],
   clusterScale: ['crown.clusterScaleM'], flatness: ['crown.flatness'], asymmetry: ['crown.asymmetry'],
   cohesion: ['crown.cohesion'], coreFill: ['crown.coreFill'],
+  barkType: ['bark.type'], barkTint: ['bark.tint'], barkFlatShading: ['bark.flatShading'],
+  barkTextured: ['bark.textured'], barkTextureScaleX: ['bark.textureScale.x'],
+  barkTextureScaleY: ['bark.textureScale.y'], leafType: ['leaves.type'], leafTint: ['leaves.tint'],
+  leafBillboard: ['leaves.billboard'], leafAngle: ['leaves.angle'], leafCount: ['leaves.count'],
+  leafStart: ['leaves.start'], leafSize: ['leaves.size'], leafSizeVariance: ['leaves.sizeVariance'],
+  leafAlphaTest: ['leaves.alphaTest'], leafRoundedNormals: ['leaves.roundedNormals'],
   leaderCount: ['trunk.codominantLeaders', 'leaders.count', 'architectureParameters.codominantLeaderCount'],
   hierarchyDepth: [
     'branches.hierarchyDepth', 'branches.branchOrders', 'branches.orderCount',
@@ -123,6 +177,9 @@ const CONTROL_RECIPE_PATHS = {
 };
 
 function consumedControlIds(recipe) {
+  if (recipe.architecture === 'cottonwood-decurrent-tiered') {
+    return new Set(COTTONWOOD_ACTIVE_CONTROLS);
+  }
   const active = new Set(ALWAYS_ACTIVE_CONTROLS);
   if (recipe.architecture === 'stone-pine-whorled') {
     [
@@ -144,20 +201,50 @@ function consumedControlIds(recipe) {
   return active;
 }
 
+function architectureName(recipe) {
+  const names = {
+    'stone-pine-whorled': 'this Stone Pine',
+    'cottonwood-decurrent-tiered': 'this Cottonwood',
+    'eucalypt-sympodial': 'this River Red Gum',
+    'eucalypt-irregular-ascending': 'this Spotted Gum',
+    'coastal-cypress-flagged': 'this Monterey Cypress',
+    'scots-pine-decayed-whorls': 'this Scots Pine',
+  };
+  return names[recipe.architecture] ?? 'this tree';
+}
+
+function updateArchitectureControlCopy(recipe) {
+  const cottonwood = recipe.architecture === 'cottonwood-decurrent-tiered';
+  const stonePine = recipe.architecture === 'stone-pine-whorled';
+  byId('coreFillLabel').textContent = stonePine ? 'Connected crown core' : 'Interior crown fill';
+  byId('coreFillHelp').textContent = cottonwood
+    ? 'Increases branch-supported foliage allocation inside the crown; it does not add a solid core.'
+    : (stonePine
+      ? 'Connects the authored umbrella masses when this Stone Pine recipe uses a crown core.'
+      : 'Biases branch-supported foliage toward the crown interior.');
+  byId('domeStrengthLabel').textContent = cottonwood ? 'Upper crown dome' : 'Dome arc strength';
+  byId('domeStrengthHelp').textContent = cottonwood
+    ? 'Shapes the rise from the outer crown into the upper crown.'
+    : 'Shapes the vertical arc across the crown.';
+  byId('domeEdgeRatioLabel').textContent = cottonwood ? 'Outer crown height' : 'Dome edge height';
+  byId('domeEdgeRatioHelp').textContent = cottonwood
+    ? 'Sets how high the outer crown sits relative to the tree height.'
+    : 'Sets the height of the crown edge relative to the dome centre.';
+}
+
 function updateControlCapabilities(recipe, build = null) {
   const declared = build?.activeControls
     ?? build?.group.userData?.activeControls
     ?? build?.group.userData?.consumedControls;
-  let active;
+  const active = consumedControlIds(recipe);
   if (Array.isArray(declared) && declared.length > 0) {
     const paths = new Set(declared.flatMap((path) => path.split('|')));
-    active = new Set(['assetId', 'seed']);
     for (const [controlId, candidates] of Object.entries(CONTROL_RECIPE_PATHS)) {
       if (candidates.some((candidate) => paths.has(candidate))) active.add(controlId);
     }
-  } else {
-    active = consumedControlIds(recipe);
   }
+  EZ_TREE_CONTROL_IDS.forEach((id) => active.add(id));
+  updateArchitectureControlCopy(recipe);
   let disabledCount = 0;
   for (const id of controlIds) {
     const input = byId(id);
@@ -165,10 +252,26 @@ function updateControlCapabilities(recipe, build = null) {
     input.disabled = !enabled;
     const label = input.closest('label');
     label?.classList.toggle('control-inactive', !enabled);
-    if (label) label.title = enabled ? '' : `Not consumed by ${recipe.architecture}`;
+    if (label) {
+      label.title = enabled ? '' : `Not used by ${architectureName(recipe)}`;
+      const help = label.querySelector(':scope > .control-help');
+      if (help) help.hidden = !enabled;
+      let useNote = label.querySelector(':scope > .control-use-note');
+      if (!useNote) {
+        useNote = document.createElement('small');
+        useNote.className = 'control-use-note';
+        label.append(useNote);
+      }
+      useNote.hidden = enabled;
+      useNote.textContent = enabled ? '' : `Not used by ${architectureName(recipe)}.`;
+      const output = label.querySelector(':scope > output');
+      if (!enabled && output) output.value = 'not used';
+    }
     if (!enabled) disabledCount += 1;
   }
-  byId('capabilityNote').textContent = `${active.size} active controls · ${disabledCount} unavailable for ${recipe.architecture}. Disabled fields are not written as geometry edits.`;
+  byId('capabilityNote').textContent = disabledCount > 0
+    ? `Only controls that change ${architectureName(recipe)} are enabled. Grey controls show stored recipe fields but are not applied by this tree.`
+    : `Every shown control changes ${architectureName(recipe)}.`;
 }
 
 function frameRequestedView(recipe, build = null) {
@@ -221,6 +324,7 @@ function setStatus(message, error = false) {
 }
 
 function fillControls(recipe) {
+  recipe = normaliseRecipe(recipe);
   byId('assetId').value = recipe.id;
   byId('seed').value = recipe.seed;
   byId('heightM').value = recipe.heightM;
@@ -256,6 +360,22 @@ function fillControls(recipe) {
   byId('asymmetry').value = Math.round(recipe.crown.asymmetry * 100);
   byId('cohesion').value = Math.round(recipe.crown.cohesion * 100);
   byId('coreFill').value = Math.round(recipe.crown.coreFill * 100);
+  byId('barkType').value = recipe.bark.type;
+  byId('barkTint').value = recipe.bark.tint;
+  byId('barkFlatShading').checked = recipe.bark.flatShading;
+  byId('barkTextured').checked = recipe.bark.textured;
+  byId('barkTextureScaleX').value = recipe.bark.textureScale.x;
+  byId('barkTextureScaleY').value = recipe.bark.textureScale.y;
+  byId('leafType').value = recipe.leaves.type;
+  byId('leafTint').value = recipe.leaves.tint;
+  byId('leafBillboard').value = recipe.leaves.billboard;
+  byId('leafAngle').value = recipe.leaves.angle;
+  byId('leafCount').value = recipe.leaves.count;
+  byId('leafStart').value = recipe.leaves.start;
+  byId('leafSize').value = recipe.leaves.size;
+  byId('leafSizeVariance').value = recipe.leaves.sizeVariance;
+  byId('leafAlphaTest').value = recipe.leaves.alphaTest;
+  byId('leafRoundedNormals').checked = recipe.leaves.roundedNormals;
   byId('leaderCount').value = recipe.trunk.codominantLeaders
     ?? recipe.leaders?.count
     ?? recipe.architectureParameters?.codominantLeaderCount
@@ -323,6 +443,35 @@ function collectRecipe() {
   recipe.crown.asymmetry = Number(byId('asymmetry').value) / 100;
   recipe.crown.cohesion = Number(byId('cohesion').value) / 100;
   recipe.crown.coreFill = Number(byId('coreFill').value) / 100;
+  recipe.bark = {
+    ...(recipe.bark ?? {}),
+    type: byId('barkType').value,
+    tint: byId('barkTint').value,
+    flatShading: byId('barkFlatShading').checked,
+    textured: byId('barkTextured').checked,
+    textureScale: {
+      x: Number(byId('barkTextureScaleX').value),
+      y: Number(byId('barkTextureScaleY').value),
+    },
+  };
+  recipe.leaves = {
+    ...(recipe.leaves ?? {}),
+    type: byId('leafType').value,
+    tint: byId('leafTint').value,
+    billboard: byId('leafBillboard').value,
+    angle: Number(byId('leafAngle').value),
+    count: Number(byId('leafCount').value),
+    start: Number(byId('leafStart').value),
+    size: Number(byId('leafSize').value),
+    sizeVariance: Number(byId('leafSizeVariance').value),
+    alphaTest: Number(byId('leafAlphaTest').value),
+    roundedNormals: byId('leafRoundedNormals').checked,
+  };
+  recipe.materials = {
+    ...(recipe.materials ?? {}),
+    bark: recipe.bark.tint,
+    foliage: recipe.leaves.tint,
+  };
   recipe.trunk.codominantLeaders = Number(byId('leaderCount').value);
   recipe.branches.hierarchyDepth = Number(byId('hierarchyDepth').value);
   recipe.branches.branchOrders = recipe.branches.hierarchyDepth;
@@ -551,7 +700,7 @@ function renderIterations() {
 }
 
 presetSelect.addEventListener('change', () => {
-  workingRecipe = cloneRecipe(SIGNATURE_PRESETS[presetSelect.value]);
+  workingRecipe = normaliseRecipe(SIGNATURE_PRESETS[presetSelect.value]);
   history.replaceState(null, '', `${location.pathname}?preset=${encodeURIComponent(presetSelect.value)}`);
   byId('presetNote').textContent = presetDescription(presetSelect.value);
   updateReference(presetSelect.value);
@@ -572,6 +721,7 @@ const controlIds = [
   'clusterScale', 'flatness', 'asymmetry',
   'cohesion',
   'coreFill',
+  ...EZ_TREE_CONTROL_IDS,
   'leaderCount', 'hierarchyDepth', 'lowerScaffoldFraction', 'continuationBias',
   'planTorsion', 'tipRecovery', 'coverageScale', 'quickCoverageScale', 'windStrength',
 ];
@@ -579,6 +729,10 @@ for (const id of controlIds) {
   byId(id).addEventListener('input', () => {
     if (id === 'coverageScale') byId('quickCoverageScale').value = byId('coverageScale').value;
     if (id === 'quickCoverageScale') byId('coverageScale').value = byId('quickCoverageScale').value;
+    if (id === 'alphaTest') byId('leafAlphaTest').value = byId('alphaTest').value;
+    if (id === 'leafAlphaTest') byId('alphaTest').value = byId('leafAlphaTest').value;
+    const explicitKey = EZ_TREE_EXPLICIT_KEYS[id];
+    if (explicitKey) markEzTreeControlExplicit(workingRecipe, explicitKey[0], explicitKey[1]);
     scheduleRebuild();
   });
 }

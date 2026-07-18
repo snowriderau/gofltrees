@@ -71,6 +71,43 @@
     "foliage": { "type": "object", "additionalProperties": true },
     "environment": { "type": "object", "additionalProperties": true },
     "roots": { "type": "object", "additionalProperties": true },
+    "bark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tint", "flatShading", "textured", "textureScale"],
+      "properties": {
+        "type": { "type": "string", "enum": ["birch", "oak", "pine", "willow"] },
+        "tint": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "flatShading": { "type": "boolean" },
+        "textured": { "type": "boolean" },
+        "textureScale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number", "minimum": 0.5, "maximum": 5 },
+            "y": { "type": "number", "minimum": 0.5, "maximum": 5 }
+          }
+        }
+      }
+    },
+    "leaves": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tint", "billboard", "angle", "count", "start", "size", "sizeVariance", "alphaTest", "roundedNormals"],
+      "properties": {
+        "type": { "type": "string", "enum": ["ash", "aspen", "oak", "pine"] },
+        "tint": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "billboard": { "type": "string", "enum": ["single", "double"] },
+        "angle": { "type": "number", "minimum": 0, "maximum": 100 },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "start": { "type": "number", "minimum": 0, "maximum": 1 },
+        "size": { "type": "number", "minimum": 0, "maximum": 10 },
+        "sizeVariance": { "type": "number", "minimum": 0, "maximum": 1 },
+        "alphaTest": { "type": "number", "minimum": 0, "maximum": 1 },
+        "roundedNormals": { "type": "boolean" }
+      }
+    },
     "materials": {
       "type": "object",
       "additionalProperties": true,

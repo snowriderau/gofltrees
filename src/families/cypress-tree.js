@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  variedLeafSize,
+} from '../tree-textures.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -487,14 +495,21 @@ function buildFoliageGeometry(recipe, sprayPaths) {
   const positions = [];
   const colors = [];
   const indices = [];
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: 48,
+    start: 0.08,
+    size: 0.35,
+    sizeVariance: 0,
+    angle: 0,
+  });
   const body = new THREE.Color(recipe.materials.foliage ?? '#24483a').multiplyScalar(0.72);
   const shadow = new THREE.Color('#17352d');
   const lit = new THREE.Color(recipe.materials.foliageTip ?? '#3b6049').multiplyScalar(0.78);
   for (const spray of sprayPaths) {
     const random = randomFor(recipe, `${spray.id}/fronds`);
-    const frondCount = 48;
+    const frondCount = leafControls.countIsExplicit ? leafControls.count : 48;
     for (let index = 0; index < frondCount; index += 1) {
-      const t = 0.08 + (index / (frondCount - 1)) * 0.86 + (random() - 0.5) * 0.05;
+      const t = leafControls.start + (index / Math.max(1, frondCount - 1)) * (0.94 - leafControls.start) + (random() - 0.5) * 0.05;
       const center = spray.curve.getPoint(THREE.MathUtils.clamp(t, 0.04, 0.98));
       const tangent = spray.curve.getTangent(THREE.MathUtils.clamp(t, 0.04, 0.98)).normalize();
       const horizontal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
@@ -503,11 +518,12 @@ function buildFoliageGeometry(recipe, sprayPaths) {
       if (planeMode === 0) widthAxis = horizontal;
       else if (planeMode === 1) widthAxis = new THREE.Vector3().crossVectors(tangent, horizontal).normalize();
       else widthAxis = horizontal.clone().lerp(UP, 0.42).normalize();
+      if (leafControls.angleIsExplicit) widthAxis.applyAxisAngle(tangent, leafControls.angleRadians);
       const spreadAxis = new THREE.Vector3().crossVectors(tangent, widthAxis).normalize();
       center
         .addScaledVector(widthAxis, (random() - 0.5) * 0.42)
         .addScaledVector(spreadAxis, (random() - 0.5) * 0.38);
-      const length = 0.26 + random() * 0.18;
+      const length = variedLeafSize(0.26 + random() * 0.18, leafControls, random);
       const width = length * (0.28 + random() * 0.14);
       const baseColor = shadow.clone().lerp(body, 0.42 + random() * 0.46);
       const tipColor = body.clone().lerp(lit, 0.16 + random() * 0.38);
@@ -542,14 +558,18 @@ export function buildCypressTree(recipe) {
   colorWood(wood, recipe);
   const woodGeometry = mergeGeometries(wood, false);
   const foliageGeometry = buildFoliageGeometry(recipe, sprayPaths);
-  if (!woodGeometry || foliageGeometry.getAttribute('position').count === 0) {
+  applyRoundedFoliageNormals(foliageGeometry, recipe);
+  if (!woodGeometry) {
     throw new Error('Unable to build Monterey Cypress geometry');
   }
-  const barkMaterial = new THREE.MeshStandardMaterial({
-    color: '#ffffff', vertexColors: true, roughness: 0.94, metalness: 0,
+  const barkMaterial = createTreeBarkMaterial(recipe, {
+    vertexColors: true,
+    roughness: 0.94,
   });
-  const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: '#ffffff', vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide,
+  const foliageMaterial = createTreeFoliageMaterial(recipe, {
+    vertexColors: true,
+    roughness: 0.9,
+    useAlphaTexture: false,
   });
   const group = new THREE.Group();
   group.name = recipe.id;
@@ -569,6 +589,7 @@ export function buildCypressTree(recipe) {
     'branches.forkSpread', 'branches.continuationBias', 'branches.torsion',
     'branches.terminalRecovery', 'crown.widthM', 'crown.depthM',
     'crown.offsetXM', 'crown.coverageScale',
+    ...ezTreeTextureControlPaths(recipe),
   ];
   const foliageStats = {
     mode: 'branch-supported-pad-retention',

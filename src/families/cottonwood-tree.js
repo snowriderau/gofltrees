@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  variedLeafSize,
+} from '../tree-textures.js';
 
 // Dedicated mature Populus deltoides builder. The stable, authored lobe plan is
 // deliberately separated from seeded variation: changing the seed moves limbs
@@ -32,6 +40,96 @@ function value(recipe, paths, fallback) {
     if (Number.isFinite(current)) return current;
   }
   return fallback;
+}
+
+function createCrownEnvelope(recipe, reach) {
+  const bottom = Math.max(
+    recipe.heightM - recipe.crown.heightM,
+    recipe.heightM * recipe.trunk.clearRatio,
+  );
+  const crownHeight = Math.max(0.5, recipe.heightM - bottom);
+  const halfWidth = recipe.crown.widthM * 0.5 * reach;
+  const halfDepth = recipe.crown.depthM * 0.5 * reach;
+  const offsetX = recipe.crown.offsetXM ?? 0;
+  const asymmetry = THREE.MathUtils.clamp(recipe.crown.asymmetry ?? 0, 0, 0.8);
+  const domeStrength = THREE.MathUtils.clamp(recipe.crown.domeStrength ?? 0, 0, 1);
+  const domeEdgeRatio = THREE.MathUtils.clamp(recipe.crown.domeEdgeRatio ?? 0.42, 0.18, 0.72);
+  const random = seeded(hashSeed(recipe.seed, 'cottonwood-crown-envelope'));
+  const biasAngle = random() * Math.PI * 2;
+  const secondaryPhase = random() * Math.PI * 2;
+
+  function directionalScales(angle) {
+    return {
+      x: Math.max(0.68, 1
+        + Math.cos(angle - biasAngle) * asymmetry * 0.44
+        + Math.sin(angle * 3 + secondaryPhase) * asymmetry * 0.12),
+      z: Math.max(0.72, 1
+        + Math.cos(angle - biasAngle - 1.14) * asymmetry * 0.28
+        + Math.sin(angle * 2 - secondaryPhase) * asymmetry * 0.08),
+    };
+  }
+
+  function domeCeiling(radialRatio) {
+    const arc = Math.sqrt(Math.max(0, 1 - Math.min(1, radialRatio) ** 2));
+    return domeEdgeRatio + (1 - domeEdgeRatio) * arc;
+  }
+
+  function point(angle, heightRatio, radialRatio) {
+    const scales = directionalScales(angle);
+    const naturalHeight = THREE.MathUtils.clamp(
+      heightRatio + Math.sin(angle * 5 + secondaryPhase) * asymmetry * 0.07,
+      0.04,
+      0.995,
+    );
+    const domedHeight = domeCeiling(radialRatio);
+    const resolvedHeight = THREE.MathUtils.lerp(naturalHeight, domedHeight, domeStrength * 0.72);
+    return new THREE.Vector3(
+      offsetX + Math.cos(angle) * halfWidth * radialRatio * scales.x,
+      bottom + crownHeight * resolvedHeight,
+      Math.sin(angle) * halfDepth * radialRatio * scales.z,
+    );
+  }
+
+  function constrain(pointToConstrain, radialLimit = 1.08, minimumHeightRatio = -0.04) {
+    const result = pointToConstrain.clone();
+    let heightRatio = THREE.MathUtils.clamp(
+      (result.y - bottom) / crownHeight,
+      minimumHeightRatio,
+      1.02,
+    );
+    const localX = result.x - offsetX;
+    const angle = Math.atan2(result.z / Math.max(0.001, halfDepth), localX / Math.max(0.001, halfWidth));
+    const scales = directionalScales(angle);
+    const fullRadial = Math.hypot(
+      localX / Math.max(0.001, halfWidth * scales.x),
+      result.z / Math.max(0.001, halfDepth * scales.z),
+    );
+    const irregularLimit = radialLimit * (
+      1 + Math.sin(angle * 4 + secondaryPhase) * asymmetry * 0.08
+    );
+    if (fullRadial > irregularLimit) {
+      const projection = fullRadial / irregularLimit;
+      result.x = offsetX + localX / projection;
+      result.z /= projection;
+    }
+    if (domeStrength > 0) {
+      const domeRadial = Math.min(1, fullRadial / Math.max(0.001, irregularLimit));
+      const softCeiling = THREE.MathUtils.lerp(1.02, domeCeiling(domeRadial) + 0.07, domeStrength * 0.72);
+      heightRatio = Math.min(heightRatio, softCeiling);
+    }
+    result.y = bottom + crownHeight * heightRatio;
+    return result;
+  }
+
+  return {
+    bottom,
+    crownHeight,
+    domeStrength,
+    domeEdgeRatio,
+    biasAngle,
+    point,
+    constrain,
+  };
 }
 
 function colourGeometry(geometry, recipe, yRatio, salt = 0) {
@@ -129,7 +227,7 @@ function directionWithFork(direction, yaw, pitch, torsion) {
   return new THREE.Vector3(Math.cos(planar) * horizontal, vertical, Math.sin(planar) * horizontal).normalize();
 }
 
-function addLeaf(positions, indices, colors, center, bearer, length, width, roll, paletteMix, recipe) {
+function addLeaf(positions, indices, colors, uvs, center, bearer, length, width, roll, paletteMix, recipe) {
   let normal = new THREE.Vector3(-bearer.z, 0.35, bearer.x).normalize();
   normal.applyAxisAngle(bearer, roll);
   let side = new THREE.Vector3().crossVectors(normal, bearer);
@@ -145,23 +243,33 @@ function addLeaf(positions, indices, colors, center, bearer, length, width, roll
   ];
   for (const point of points) positions.push(point.x, point.y, point.z);
   indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
+  uvs.push(0.5, 1, 1, 0.5, 0.5, 0, 0, 0.5);
   const dark = new THREE.Color(recipe.materials?.foliage ?? '#40583a');
   const light = new THREE.Color(recipe.materials?.foliageUnderside ?? recipe.materials?.foliageTip ?? '#899274');
   const colour = dark.lerp(light, paletteMix);
   for (let index = 0; index < 4; index += 1) colors.push(colour.r, colour.g, colour.b);
 }
 
-function buildLeafGeometry(recipe, segments, sprayCount, wood) {
+function buildLeafGeometry(recipe, segments, sprayCount, wood, envelope, seedNamespace = 'outer') {
   const positions = [];
   const indices = [];
   const colors = [];
-  const leavesPerSpray = Math.round(THREE.MathUtils.clamp(value(recipe, ['crown.needleDensity'], 460) / 13, 24, 48));
+  const uvs = [];
+  const legacyLeavesPerSpray = Math.round(THREE.MathUtils.clamp(value(recipe, ['crown.needleDensity'], 460) / 13, 24, 48));
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: legacyLeavesPerSpray,
+    start: 0.08,
+    size: 0.12,
+    sizeVariance: 0,
+    angle: 0,
+  });
+  const leavesPerSpray = leafControls.countIsExplicit ? leafControls.count : legacyLeavesPerSpray;
   const sprayScale = value(recipe, ['crown.clusterScaleM'], 0.86);
   const reachScale = THREE.MathUtils.clamp(value(recipe, ['branches.reach'], 0.94) / 0.94, 0.62, 1.35);
   const undersideMix = value(recipe, ['foliage.undersideMix'], 0.28);
 
   for (let sprayIndex = 0; sprayIndex < sprayCount; sprayIndex += 1) {
-    const random = seeded(hashSeed(recipe.seed, `cottonwood-spray-${sprayIndex}`));
+    const random = seeded(hashSeed(recipe.seed, `cottonwood-${seedNamespace}-spray-${sprayIndex}`));
     // Allocation is path-first, then density: every retained terminal bearer
     // receives foliage before a second allocation is placed on any bearer.
     const segment = segments[sprayIndex % segments.length];
@@ -180,18 +288,10 @@ function buildLeafGeometry(recipe, segments, sprayCount, wood) {
       (random() - 0.5) * 0.42,
     );
     const sprayLength = sprayScale * reachScale * (2 + random() * 2.45);
-    const bearerEnd = attachment.clone().addScaledVector(bearer, sprayLength);
-    const crownBottom = Math.max(recipe.heightM - recipe.crown.heightM, recipe.heightM * recipe.trunk.clearRatio);
-    bearerEnd.x = THREE.MathUtils.clamp(
-      bearerEnd.x,
-      recipe.crown.offsetXM - recipe.crown.widthM * 0.51 * reachScale,
-      recipe.crown.offsetXM + recipe.crown.widthM * 0.51 * reachScale,
-    );
-    bearerEnd.y = THREE.MathUtils.clamp(bearerEnd.y, crownBottom * 0.86, recipe.heightM * 0.995);
-    bearerEnd.z = THREE.MathUtils.clamp(
-      bearerEnd.z,
-      -recipe.crown.depthM * 0.51 * reachScale,
-      recipe.crown.depthM * 0.51 * reachScale,
+    const bearerEnd = envelope.constrain(
+      attachment.clone().addScaledVector(bearer, sprayLength),
+      1.18,
+      -0.12,
     );
     wood.push(cylinderBetween(
       attachment,
@@ -207,19 +307,20 @@ function buildLeafGeometry(recipe, segments, sprayCount, wood) {
       const t = leavesPerSpray === 1 ? 0.5 : leafIndex / (leavesPerSpray - 1);
       const alternate = leafIndex % 2 ? 1 : -1;
       const center = attachment.clone()
-        .lerp(bearerEnd, 0.08 + t * 0.92)
+        .lerp(bearerEnd, leafControls.start + t * (1 - leafControls.start))
         .addScaledVector(radial, alternate * sprayLength * (0.06 + random() * 0.11))
         .add(new THREE.Vector3(0, (random() - 0.55) * sprayLength * 0.12, (random() - 0.5) * sprayLength * 0.14));
-      const leafLength = 0.085 + random() * 0.075;
+      const leafLength = variedLeafSize(0.085 + random() * 0.075, leafControls, random);
       addLeaf(
         positions,
         indices,
         colors,
+        uvs,
         center,
         bearer,
         leafLength,
         leafLength * (0.84 + random() * 0.17),
-        (random() - 0.5) * Math.PI * 1.7,
+        leafControls.angleRadians + (random() - 0.5) * Math.PI * 1.7,
         random() < undersideMix ? 0.55 + random() * 0.35 : random() * 0.28,
         recipe,
       );
@@ -229,6 +330,7 @@ function buildLeafGeometry(recipe, segments, sprayCount, wood) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
@@ -242,12 +344,14 @@ export function buildCottonwoodTree(recipe) {
   const wood = [];
   const foliageAnchors = [];
   const terminalSegments = [];
+  const interiorSegments = [];
   const height = recipe.heightM;
-  const crownBottom = Math.max(height - recipe.crown.heightM, height * recipe.trunk.clearRatio);
   const width = recipe.crown.widthM;
   const depth = recipe.crown.depthM;
   const offsetX = recipe.crown.offsetXM ?? 0;
   const reach = recipe.branches.reach;
+  const envelope = createCrownEnvelope(recipe, reach);
+  const crownBottom = envelope.bottom;
   const rise = recipe.branches.rise;
   const forkSpread = recipe.branches.forkSpread;
   const torsion = value(recipe, ['branches.planTorsion', 'branches.torsion'], 0.24);
@@ -335,6 +439,17 @@ export function buildCottonwoodTree(recipe) {
     }
   }
 
+  function retainInteriorSupport(path, supportId) {
+    if (path.length < 4) return;
+    const first = Math.max(0, Math.floor(path.length * 0.12));
+    const last = Math.max(first + 3, Math.ceil(path.length * 0.68));
+    interiorSegments.push({
+      points: path.slice(first, Math.min(path.length, last)),
+      radius: 0.02,
+      id: `${supportId}-inner`,
+    });
+  }
+
   function growLobe(start, initialDirection, radius, length, order, familyId) {
     if (order >= orders || length < 0.72 || radius < 0.014) return;
     const retentionRandom = seeded(hashSeed(recipe.seed, `${familyId}-o${order}-retention`));
@@ -352,10 +467,11 @@ export function buildCottonwoodTree(recipe) {
       const pitch = rise * (isContinuation ? 0.24 : 0.12) + (random() - 0.42) * 0.18;
       const direction = directionWithFork(initialDirection, yaw, pitch, (random() - 0.5) * torsion);
       const childLength = length * (isContinuation ? 0.68 + continuation * 0.08 : 0.53 + (1 - continuation) * 0.17) * (0.92 + random() * 0.12);
-      const end = start.clone().addScaledVector(direction, childLength);
-      end.y = THREE.MathUtils.clamp(end.y, crownBottom * 0.94, height * 0.985);
-      end.x = THREE.MathUtils.clamp(end.x, offsetX - width * 0.51, offsetX + width * 0.51);
-      end.z = THREE.MathUtils.clamp(end.z, -depth * 0.51, depth * 0.51);
+      const end = envelope.constrain(
+        start.clone().addScaledVector(direction, childLength),
+        1.07,
+        -0.06,
+      );
       const childRadius = radius * (isContinuation ? 0.69 : 0.55) * (0.94 + random() * 0.08);
       const path = addLoadedPath(wood, start, end, childRadius, recipe, {
         lift: 0.1 + rise * 0.18,
@@ -364,7 +480,10 @@ export function buildCottonwoodTree(recipe) {
         side: (random() - 0.5) * torsion * 0.36,
         segments: order < 2 ? 6 : 4,
       }, 1000 + familyId * 100 + order * 10 + childIndex, order >= orders - 2 ? terminalSegments : null);
-      if (order === 1) retainOuterSupport(path, 2, `secondary-${familyId}-${childIndex}`);
+      if (order === 1) {
+        retainOuterSupport(path, 2, `secondary-${familyId}-${childIndex}`);
+        retainInteriorSupport(path, `secondary-${familyId}-${childIndex}`);
+      }
       if (order >= orders - 2) {
         foliageAnchors.push({
           point: path.at(-1).clone(),
@@ -386,10 +505,16 @@ export function buildCottonwoodTree(recipe) {
       ? THREE.MathUtils.clamp(recipe.trunk.clearRatio + lobeIndex * 0.075 + (random() - 0.5) * 0.025, 0.16, 0.4)
       : 0.34 + (lobeIndex - lowerRequested) * 0.052 + (random() - 0.5) * (0.034 + scatterRatio);
     const start = trunkCurve.getPoint(THREE.MathUtils.clamp(attachmentT / (boleTop.y / height), 0.15, 0.91));
-    const target = new THREE.Vector3(
-      offsetX + nx * width * reach * (1 + (random() - 0.5) * asymmetry * 0.7),
-      crownBottom + ny * (height - crownBottom) + (random() - 0.5) * height * 0.025,
-      nz * depth * (0.92 + random() * 0.1),
+    const angle = Math.atan2(nz, nx);
+    const radial = THREE.MathUtils.clamp(
+      Math.hypot(nx / 0.52, nz / 0.52) * (0.8 + random() * 0.14),
+      0.22,
+      0.92,
+    );
+    const target = envelope.point(
+      angle,
+      ny + (random() - 0.5) * 0.055,
+      radial,
     );
     const radius = baseRadius * mass * (0.88 + random() * 0.14);
     const path = addLoadedPath(wood, start, target, radius, recipe, {
@@ -402,6 +527,7 @@ export function buildCottonwoodTree(recipe) {
     const direction = new THREE.Vector3().subVectors(path.at(-1), path.at(-2)).normalize();
     leaderPaths.push(path.at(-1).clone());
     retainOuterSupport(path, 5, `primary-${lobeIndex}`);
+    retainInteriorSupport(path, `primary-${lobeIndex}`);
     growLobe(path.at(-1), direction, radius * 0.66, width * reach * (0.16 + mass * 0.12), 1, lobeIndex + 1);
   }
 
@@ -410,42 +536,66 @@ export function buildCottonwoodTree(recipe) {
   const peakRandom = seeded(hashSeed(recipe.seed, 'cottonwood-upper-continuation'));
   const peakStart = trunkCurve.getPoint(0.82);
   const peakSide = peakRandom() < 0.5 ? -1 : 1;
-  const peakEnd = new THREE.Vector3(
-    offsetX + width * peakSide * (0.1 + peakRandom() * 0.055),
-    height,
-    depth * (0.04 + (peakRandom() - 0.5) * 0.09),
-  );
+  const peakAngle = peakSide < 0 ? Math.PI : 0;
+  const peakEnd = envelope.point(peakAngle, 1, 0.16 + peakRandom() * 0.08);
   const peakPath = addLoadedPath(wood, peakStart, peakEnd, baseRadius * 0.26, recipe, {
     lift: 0.18, load: load * 0.16, recovery: recovery * 0.8,
     side: (peakRandom() - 0.5) * torsion * 0.36, segments: 8,
   }, 900, null);
   retainOuterSupport(peakPath, 3, 'upper-continuation');
+  retainInteriorSupport(peakPath, 'upper-continuation');
   growLobe(peakEnd, new THREE.Vector3().subVectors(peakPath.at(-1), peakPath.at(-2)).normalize(), baseRadius * 0.16, width * reach * 0.13, 1, 19);
 
   if (!wood.length || !terminalSegments.length) throw new Error('Cottonwood graph produced no geometry');
   const requestedSprays = Math.round(THREE.MathUtils.clamp(recipe.crown.clusters, 120, 800));
   const interiorRetention = THREE.MathUtils.clamp(value(recipe, ['foliage.secondaryTwigRetention', 'crown.innerFoliageRetention'], 0.31), 0, 1);
-  const sprayCount = Math.round(requestedSprays
+  const outerSprayCount = Math.round(requestedSprays
     * coverage
-    * (0.82 + interiorRetention * 0.28 + (recipe.crown.coreFill ?? 0) * 0.12)
+    * (0.82 + interiorRetention * 0.28)
     * (0.92 + recipe.branches.interiorSprays * 0.04));
-  const foliageGeometry = buildLeafGeometry(recipe, terminalSegments, sprayCount, wood);
+  const coreFill = THREE.MathUtils.clamp(recipe.crown.coreFill ?? 0, 0, 1);
+  const rankedInteriorSegments = [...interiorSegments].sort((left, right) => (
+    hashSeed(recipe.seed, String(left.id)) - hashSeed(recipe.seed, String(right.id))
+  ));
+  const retainedInteriorCount = Math.round(rankedInteriorSegments.length * coreFill);
+  const retainedInteriorSegments = rankedInteriorSegments.slice(0, retainedInteriorCount);
+  const interiorSprayCount = retainedInteriorSegments.length
+    ? Math.max(retainedInteriorSegments.length, Math.round(outerSprayCount * coreFill * 0.55))
+    : 0;
+  const foliageParts = [buildLeafGeometry(
+    recipe,
+    terminalSegments,
+    outerSprayCount,
+    wood,
+    envelope,
+    'outer',
+  )];
+  if (interiorSprayCount > 0) {
+    foliageParts.push(buildLeafGeometry(
+      recipe,
+      retainedInteriorSegments,
+      interiorSprayCount,
+      wood,
+      envelope,
+      'interior',
+    ));
+  }
+  const foliageGeometry = foliageParts.length === 1
+    ? foliageParts[0]
+    : mergeGeometries(foliageParts, false);
+  if (foliageParts.length > 1) foliageParts.forEach((geometry) => geometry.dispose());
+  applyRoundedFoliageNormals(foliageGeometry, recipe);
   const barkGeometry = mergeGeometries(wood, false);
   wood.forEach((geometry) => geometry.dispose());
   barkGeometry.computeBoundingSphere();
 
-  const barkMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const barkMaterial = createTreeBarkMaterial(recipe, {
     vertexColors: true,
     roughness: 0.98,
-    metalness: 0,
   });
-  const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const foliageMaterial = createTreeFoliageMaterial(recipe, {
     vertexColors: true,
-    side: THREE.DoubleSide,
     roughness: 0.92,
-    metalness: 0,
     emissive: recipe.materials?.foliage ?? '#40583a',
     emissiveIntensity: 0.2,
   });
@@ -469,15 +619,20 @@ export function buildCottonwoodTree(recipe) {
       'branches.branchOrders', 'branches.hierarchyDepth', 'branches.continuationBias',
       'branches.tipRecovery', 'branches.terminalRecovery', 'branches.planTorsion', 'branches.torsion',
       'crown.widthM', 'crown.depthM', 'crown.heightM', 'crown.offsetXM', 'crown.asymmetry',
+      'crown.domeStrength', 'crown.domeEdgeRatio',
       'crown.coreFill', 'crown.clusters', 'crown.clusterScaleM', 'crown.needleDensity',
       'crown.coverageScale', 'branches.interiorSprays', 'foliage.secondaryTwigRetention', 'foliage.undersideMix',
       'trunk.furrowDepth', 'trunk.furrowFrequency',
+      ...ezTreeTextureControlPaths(recipe),
     ],
     foliageCoverage: {
       mode: 'terminal-retention-and-path-allocation',
       coverageScale: coverage,
       retainedTerminalPaths: terminalSegments.length,
-      sprayCount,
+      retainedInteriorPaths: retainedInteriorSegments.length,
+      outerSprayCount,
+      interiorSprayCount,
+      sprayCount: outerSprayCount + interiorSprayCount,
       leafPrimitiveLengthM: [0.085, 0.16],
       spraySizeControl: 'crown.clusterScaleM',
     },

@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  variedLeafSize,
+} from '../tree-textures.js';
 
 function seeded(seed) {
   let state = seed >>> 0;
@@ -215,11 +223,12 @@ function addNeedleQuad(buffers, center, direction, halfLength, halfWidth, color)
   buffers.indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
 }
 
-function addNeedleTuft(buffers, center, tangent, recipe, random, shade) {
+function addNeedleTuft(buffers, center, tangent, recipe, random, shade, leafControls) {
   const body = new THREE.Color(recipe.materials.foliage);
   const tip = new THREE.Color(recipe.materials.foliageTip);
   const tuftRadius = recipe.crown.clusterScaleM * (0.9 + random() * 0.36);
-  const needles = THREE.MathUtils.clamp(Math.round((recipe.crown.needleDensity ?? 460) / 17), 24, 40);
+  const legacyNeedles = THREE.MathUtils.clamp(Math.round((recipe.crown.needleDensity ?? 460) / 17), 24, 40);
+  const needles = leafControls.countIsExplicit ? leafControls.count : legacyNeedles;
   for (let index = 0; index < needles; index += 1) {
     const angle = random() * Math.PI * 2;
     const along = (random() - 0.45) * tuftRadius * 0.7;
@@ -233,7 +242,8 @@ function addNeedleTuft(buffers, center, tangent, recipe, random, shade) {
       .addScaledVector(tangent, along)
       .addScaledVector(radialDirection, radial * 0.48);
     const needleDirection = radialDirection.clone().lerp(tangent, 0.22 + random() * 0.22).normalize();
-    const length = tuftRadius * (0.3 + random() * 0.2);
+    if (leafControls.angleIsExplicit) needleDirection.applyAxisAngle(tangent, leafControls.angleRadians);
+    const length = variedLeafSize(tuftRadius * (0.3 + random() * 0.2), leafControls, random);
     const color = body.clone().lerp(tip, 0.12 + random() * 0.46).multiplyScalar(0.7 + shade * 0.34);
     addNeedleQuad(buffers, needleCenter, needleDirection, length, length * 0.085, color);
   }
@@ -241,12 +251,20 @@ function addNeedleTuft(buffers, center, tangent, recipe, random, shade) {
 
 function foliageGeometry(recipe, terminalShoots) {
   const buffers = { positions: [], colors: [], indices: [] };
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: THREE.MathUtils.clamp(Math.round((recipe.crown.needleDensity ?? 460) / 17), 24, 40),
+    start: 0.62,
+    size: recipe.crown.clusterScaleM * 0.4,
+    sizeVariance: 0,
+    angle: 0,
+  });
   const coverage = THREE.MathUtils.clamp(recipe.crown.coverageScale ?? 1, 0.35, 2.5);
   const density = THREE.MathUtils.clamp(recipe.crown.clusters / 340, 0.45, 2.2);
   for (const shoot of terminalShoots) {
     const random = seeded(subSeed(recipe.seed, `scots-foliage-${shoot.id}`));
     const tuftCount = Math.max(2, Math.round((2.4 + coverage * 1.9) * Math.sqrt(density)));
-    const startT = THREE.MathUtils.clamp(0.62 - Math.max(0, coverage - 1) * 0.12 + Math.max(0, 1 - coverage) * 0.2, 0.36, 0.82);
+    const legacyStartT = THREE.MathUtils.clamp(0.62 - Math.max(0, coverage - 1) * 0.12 + Math.max(0, 1 - coverage) * 0.2, 0.36, 0.82);
+    const startT = leafControls.startIsExplicit ? leafControls.start : legacyStartT;
     for (let tuft = 0; tuft < tuftCount; tuft += 1) {
       const t = THREE.MathUtils.lerp(startT, 0.99, tuft / Math.max(1, tuftCount - 1));
       addNeedleTuft(
@@ -256,6 +274,7 @@ function foliageGeometry(recipe, terminalShoots) {
         recipe,
         random,
         shoot.shade,
+        leafControls,
       );
     }
   }
@@ -469,23 +488,20 @@ export function buildScotsPineTree(recipe) {
   for (const part of parts) applyWoodColors(part, recipe);
   const woodGeometry = mergeGeometries(parts.map((part) => part.geometry), false);
   const needlesGeometry = foliageGeometry(recipe, terminalShoots);
+  applyRoundedFoliageNormals(needlesGeometry, recipe);
   for (const part of parts) part.geometry.dispose();
   woodGeometry.computeBoundingSphere();
 
-  const woodMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const woodMaterial = createTreeBarkMaterial(recipe, {
     vertexColors: true,
     roughness: 0.96,
-    metalness: 0,
   });
-  const needleMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const needleMaterial = createTreeFoliageMaterial(recipe, {
     vertexColors: true,
-    side: THREE.DoubleSide,
     roughness: 0.9,
-    metalness: 0,
     emissive: recipe.materials.foliage,
     emissiveIntensity: 0.12,
+    useAlphaTexture: false,
   });
   const group = new THREE.Group();
   group.name = recipe.id;
@@ -512,6 +528,7 @@ export function buildScotsPineTree(recipe) {
     'crown.widthM', 'crown.depthM', 'crown.offsetXM', 'crown.clusters',
     'crown.clusterScaleM', 'crown.needleDensity', 'crown.coverageScale',
     'materials.foliage', 'materials.foliageTip',
+    ...ezTreeTextureControlPaths(recipe),
   ];
   const foliageStats = {
     mode: 'terminal-retention-and-shoot-allocation',

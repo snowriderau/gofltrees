@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  variedLeafSize,
+} from './tree-textures.js';
 
 function seeded(seed) {
   let state = seed >>> 0;
@@ -342,13 +350,22 @@ function addLeafSpray(geometries, center, scale, aspect, recipe, random) {
   const speciesLeafCount = recipe.species === 'corymbia-maculata'
     ? 42
     : (recipe.species === 'eucalyptus-camaldulensis' ? 36 : 32);
-  const leafCount = needleConifer ? 36 : (scaleConifer ? 30 : speciesLeafCount);
+  const legacyLeafCount = needleConifer ? 36 : (scaleConifer ? 30 : speciesLeafCount);
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: legacyLeafCount,
+    start: 0,
+    size: scale * 0.145,
+    sizeVariance: 0,
+    angle: 0,
+  });
+  const leafCount = leafControls.countIsExplicit ? leafControls.count : legacyLeafCount;
   const speciesLeafScale = recipe.species === 'corymbia-maculata'
     ? 1.58
     : (recipe.species === 'eucalyptus-camaldulensis' ? 1.44 : 1);
   const positions = [];
   const indices = [];
   const colors = [];
+  const uvs = [];
   const baseColor = new THREE.Color(recipe.materials.foliage);
   const tipColor = new THREE.Color(recipe.materials.foliageTip);
   const up = new THREE.Vector3(0, 1, 0);
@@ -357,7 +374,7 @@ function addLeafSpray(geometries, center, scale, aspect, recipe, random) {
     const theta = random() * Math.PI * 2;
     const z = random() * 2 - 1;
     const ring = Math.sqrt(Math.max(0, 1 - z * z));
-    const radius = Math.pow(random(), 0.52);
+    const radius = leafControls.start + Math.pow(random(), 0.52) * (1 - leafControls.start);
     const leafCenter = center.clone().add(new THREE.Vector3(
       Math.cos(theta) * ring * radius * scale * 0.82,
       z * radius * scale * aspect * 0.7,
@@ -372,10 +389,11 @@ function addLeafSpray(geometries, center, scale, aspect, recipe, random) {
     if (longAxis.lengthSq() < 0.02) longAxis.set(1, 0, 0);
     longAxis.normalize();
     if (longLeaf && !conifer) longAxis.y -= 0.28 + random() * 0.34;
-    longAxis.applyAxisAngle(normal, random() * Math.PI * 2).normalize();
+    longAxis.applyAxisAngle(normal, leafControls.angleRadians + random() * Math.PI * 2).normalize();
     const wideAxis = new THREE.Vector3().crossVectors(normal, longAxis).normalize();
-    const halfLength = scale * speciesLeafScale * (needleConifer ? 0.14 : (scaleConifer ? 0.16 : (longLeaf ? 0.16 : 0.145)))
+    const legacyHalfLength = scale * speciesLeafScale * (needleConifer ? 0.14 : (scaleConifer ? 0.16 : (longLeaf ? 0.16 : 0.145)))
       * (0.72 + random() * 0.5);
+    const halfLength = variedLeafSize(legacyHalfLength, leafControls, random);
     const halfWidth = halfLength * (needleConifer ? 0.055 : (scaleConifer ? 0.2 : (longLeaf ? 0.24 : 0.48)));
     const vertexOffset = positions.length / 3;
     const points = [
@@ -389,6 +407,7 @@ function addLeafSpray(geometries, center, scale, aspect, recipe, random) {
       vertexOffset, vertexOffset + 1, vertexOffset + 2,
       vertexOffset, vertexOffset + 2, vertexOffset + 3,
     );
+    uvs.push(0.5, 1, 1, 0.5, 0.5, 0, 0, 0.5);
     const color = baseColor.clone().lerp(tipColor, random() * 0.42);
     for (let vertex = 0; vertex < 4; vertex += 1) colors.push(color.r, color.g, color.b);
   }
@@ -396,6 +415,7 @@ function addLeafSpray(geometries, center, scale, aspect, recipe, random) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometries.push(geometry);
@@ -820,26 +840,21 @@ export function buildRecursiveTree(recipe) {
   foliageGeometries.forEach((geometry) => geometry.dispose());
   barkGeometry.computeBoundingSphere();
   foliageGeometry.computeBoundingSphere();
+  applyRoundedFoliageNormals(foliageGeometry, recipe);
 
-  const barkMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const barkMaterial = createTreeBarkMaterial(recipe, {
     vertexColors: true,
     roughness: 0.96,
-    metalness: 0,
   });
-  const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+  const foliageMaterial = createTreeFoliageMaterial(recipe, {
     vertexColors: true,
-    side: THREE.DoubleSide,
     roughness: 0.92,
-    metalness: 0,
     // Crossed botanical cards otherwise turn nearly black when their plane
     // normal points away from the key light. A small foliage-coloured ambient
     // term keeps every spray readable without making it unlit.
     emissive: recipe.materials.foliage,
     emissiveIntensity: 0.24,
   });
-  foliageMaterial.alphaToCoverage = true;
 
   const group = new THREE.Group();
   group.name = recipe.id;
@@ -854,7 +869,10 @@ export function buildRecursiveTree(recipe) {
   // per-card casting removes those false black blades.
   foliage.castShadow = false;
   group.add(bark, foliage);
-  group.userData = { treeArchitecture: recipe };
+  group.userData = {
+    treeArchitecture: recipe,
+    activeControls: ezTreeTextureControlPaths(recipe),
+  };
 
   const triangles = [barkGeometry, foliageGeometry].reduce((total, geometry) => {
     const count = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
