@@ -590,6 +590,53 @@ export const SIGNATURE_PRESETS = {
     foliage: { type: 'paired-short-needle-shoot-tufts', leafShape: 'needle-tufts' },
     materials: { bark: '#8a5c3e', foliage: '#31533c', foliageTip: '#587052' },
   },
+  'young-norfolk-pine-upright': {
+    schema: 'tree-architecture-lab', schemaVersion: 2,
+    id: 'young-norfolk-pine-upright', label: 'Young Norfolk Pine · upright regular whorls',
+    seed: 18072, architecture: 'young-norfolk-pine-whorled', species: 'araucaria-heterophylla', heightM: 12,
+    trunk: { count: 1, spacingM: 0, baseRadiusM: 0.24, lean: 0.006, curve: 0.025, clearRatio: 0.22 },
+    branches: {
+      primaryPerTrunk: 5, lowerPerTrunk: 0, reach: 1, rise: 0.28, droop: 0.015,
+      whorls: 14, interiorSprays: 0, attachmentScatterM: 0.08, weightSag: 0.02,
+      forkSpread: 0.48, outwardBias: 0, hierarchyDepth: 2, continuationBias: 1,
+      tipRecovery: 0.26, torsion: 0,
+    },
+    crown: {
+      widthM: 7.7, depthM: 6.5, heightM: 9.48, offsetXM: 0, flatness: 0,
+      asymmetry: 0, cohesion: 0, coreFill: 0, foliageMode: 'needle-shoot-tuft-cards',
+      distributionMode: 'terminal-shoot-length', terminalPadScale: 0.52, terminalPadAspect: 0.22,
+      leaderPadScale: 0.4, leaderPadCopies: 1, terminalPadYMode: 'endpoint-relative',
+      domeStrength: 0, domeEdgeRatio: 0.35, includeLowerPads: false, clusters: 240,
+      clusterScaleM: 0.52, needleDensity: 520, alphaTest: 0.28, coverageScale: 1.1,
+    },
+    architectureParameters: {
+      branchOrders: 2, continuationBias: 1, planTorsion: 0,
+      midspanSag: 0.02, terminalRecovery: 0.26,
+    },
+    foliage: { type: 'norfolk-comb-sprays', leafShape: 'dense-awl-scale-shoots' },
+    bark: {
+      type: 'pine', tint: '#65594b', flatShading: false, textured: true,
+      textureScale: { x: 1.2, y: 3.2 },
+    },
+    leaves: {
+      type: 'pine', tint: '#183a24', billboard: 'double', angle: 0, count: 11,
+      start: 0.08, size: 0.46, sizeVariance: 0.14, alphaTest: 0.28, roundedNormals: false,
+    },
+    materials: { bark: '#65594b', foliage: '#183a24', foliageTip: '#496b3e' },
+    provenance: {
+      identificationConfidence: 0.9,
+      architectureConfidence: 0.82,
+      scaleConfidence: 0.35,
+      evidenceMode: 'user-supplied-single-view-signature-draft',
+      rightsStatus: 'research-only-user-supplied',
+      referenceSha256: 'ae2bde7bfeb83fea239a3eb9112a1c3d3bce48f8734253aab60198cdbba9c519',
+      viewRole: 'signature-front',
+      heightMAuthored: true,
+      localReference: '/local-references/walk-young-norfolk-pine.jpg',
+      referenceCrop: { scale: 1.2, focus: [0.5, 0.48] },
+      referenceTarget: 'Target · user-supplied young Norfolk Pine signature view',
+    },
+  },
 };
 
 export function cloneRecipe(recipe) {
@@ -614,7 +661,11 @@ export function normaliseRecipe(input) {
   recipe.branches.reach = clamp(recipe.branches.reach, 0.25, 1.5);
   recipe.branches.rise = clamp(recipe.branches.rise, -0.2, 0.6);
   recipe.branches.droop = clamp(recipe.branches.droop, 0, 0.5);
-  recipe.branches.whorls = Math.round(clamp(recipe.branches.whorls ?? 3, 1, 5));
+  recipe.branches.whorls = Math.round(clamp(
+    recipe.branches.whorls ?? 3,
+    1,
+    recipe.architecture === 'young-norfolk-pine-whorled' ? 18 : 5,
+  ));
   recipe.branches.interiorSprays = Math.round(clamp(recipe.branches.interiorSprays ?? 0, 0, 2));
   recipe.branches.attachmentScatterM = clamp(recipe.branches.attachmentScatterM ?? 0, 0, 6);
   recipe.branches.weightSag = clamp(recipe.branches.weightSag ?? 0, 0, 0.45);

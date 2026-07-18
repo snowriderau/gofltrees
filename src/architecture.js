@@ -209,6 +209,7 @@ function architectureName(recipe) {
     'eucalypt-irregular-ascending': 'this Spotted Gum',
     'coastal-cypress-flagged': 'this Monterey Cypress',
     'scots-pine-decayed-whorls': 'this Scots Pine',
+    'young-norfolk-pine-whorled': 'this Young Norfolk Pine',
   };
   return names[recipe.architecture] ?? 'this tree';
 }
@@ -217,6 +218,10 @@ function updateArchitectureControlCopy(recipe) {
   const cottonwood = recipe.architecture === 'cottonwood-decurrent-tiered';
   const stonePine = recipe.architecture === 'stone-pine-whorled';
   const eucalypt = ['eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture);
+  const youngNorfolk = recipe.architecture === 'young-norfolk-pine-whorled';
+  byId('primaryBranchesLabel').textContent = youngNorfolk ? 'Branches / whorl' : 'Primary / trunk';
+  byId('branchWhorlsLabel').textContent = youngNorfolk ? 'Visible branch tiers' : 'Whorls';
+  byId('branchWhorls').max = youngNorfolk ? '18' : '5';
   byId('clearRatioLabel').textContent = eucalypt ? 'First-fork height influence' : 'Clear trunk / branch start';
   byId('clearRatioHelp').textContent = eucalypt
     ? 'Moves the generated first fork through this family’s bounded formula; the generated height is reported beside the viewer.'
@@ -295,10 +300,11 @@ function frameRequestedView(recipe, build = null) {
   const size = bounds?.getSize(new THREE.Vector3())
     ?? new THREE.Vector3(recipe.crown.widthM, recipe.heightM, recipe.crown.depthM);
   const distance = Math.max(size.y, size.x * 0.78, size.z) * 1.9;
+  const viewPadding = recipe.architecture === 'young-norfolk-pine-whorled' ? 1.35 : 1;
   controls.target.copy(center);
   camera.up.set(0, 1, 0);
-  if (requestedView === 'front') camera.position.set(center.x, center.y, center.z + distance);
-  else if (requestedView === 'side') camera.position.set(center.x + distance, center.y, center.z);
+  if (requestedView === 'front') camera.position.set(center.x, center.y, center.z + distance * viewPadding);
+  else if (requestedView === 'side') camera.position.set(center.x + distance * viewPadding, center.y, center.z);
   else if (requestedView === 'top') {
     camera.position.set(center.x, center.y + distance * 1.35, center.z + 0.01);
     camera.up.set(0, 0, -1);
@@ -523,27 +529,31 @@ function updateOutputs() {
 
 function updateReference(presetId) {
   const metadata = catalogEntry(presetId);
+  const recipe = SIGNATURE_PRESETS[presetId];
+  const reference = metadata?.reference ?? recipe?.provenance?.localReference;
   const card = byId('referenceCard');
-  card.hidden = !metadata?.reference;
-  if (!metadata?.reference) return;
+  card.hidden = !reference;
+  if (!reference) return;
   const image = byId('referenceImage');
-  const requestedSource = new URL(metadata.reference, location.href).href;
+  const requestedSource = new URL(reference, location.href).href;
   image.onerror = () => {
     if (image.src === requestedSource) card.hidden = true;
   };
   image.onload = () => {
     if (image.src === requestedSource) card.hidden = false;
   };
-  image.src = metadata.reference;
-  const scale = metadata.referenceCrop?.scale ?? 1;
-  const [focusX, focusY] = metadata.referenceCrop?.focus ?? [0.5, 0.5];
+  image.src = reference;
+  const referenceCrop = metadata?.referenceCrop ?? recipe?.provenance?.referenceCrop;
+  const scale = referenceCrop?.scale ?? 1;
+  const [focusX, focusY] = referenceCrop?.focus ?? [0.5, 0.5];
   image.style.width = `${scale * 100}%`;
   image.style.height = `${scale * 156}px`;
   image.style.left = `${50 - focusX * scale * 100}%`;
   image.style.top = `${78 - focusY * scale * 156}px`;
   image.style.transform = '';
-  image.alt = metadata.referenceTarget ?? `${SIGNATURE_PRESETS[presetId].label} target reference`;
-  byId('referenceLabel').textContent = metadata.referenceTarget ?? SIGNATURE_PRESETS[presetId].label;
+  const referenceTarget = metadata?.referenceTarget ?? recipe?.provenance?.referenceTarget;
+  image.alt = referenceTarget ?? `${recipe.label} target reference`;
+  byId('referenceLabel').textContent = referenceTarget ?? recipe.label;
 }
 
 function disposeBuild(build) {
@@ -581,24 +591,28 @@ function rebuild() {
     const selectedPreset = SIGNATURE_PRESETS[presetSelect.value];
     byId('hudPreset').textContent = selectedPreset?.label ?? 'Custom recipe';
     const structureStats = currentBuild.structureStats ?? currentBuild.group.userData?.structureStats;
-    byId('hudStructure').textContent = structureStats?.firstForkHeightM
+    byId('hudStructure').textContent = structureStats?.firstWhorlHeightM
+      ? `${summary.trunks} trunk · ${structureStats.whorlCount} tiers · first whorl ${Math.round(structureStats.firstWhorlHeightRatio * 100)}%`
+      : (structureStats?.firstForkHeightM
       ? `${summary.trunks} trunks · first fork ${Math.round(structureStats.firstForkHeightRatio * 100)}% · crown ${Math.round((1 - workingRecipe.crown.heightM / workingRecipe.heightM) * 100)}%`
       : (workingRecipe.architecture === 'stone-pine-whorled'
       ? `${summary.trunks} trunks · ${workingRecipe.branches.whorls} whorls · crown ${summary.crownBasePercent}%`
-      : `${summary.trunks} trunks · crown starts ${summary.crownBasePercent}%`);
+      : `${summary.trunks} trunks · crown starts ${summary.crownBasePercent}%`));
     byId('hudGeometry').textContent = `${currentBuild.triangles.toLocaleString()} tri · ${currentBuild.drawCalls} draw calls`;
     byId('heightRule').textContent = `${summary.heightM.toFixed(1)} m`;
     byId('metricHeight').textContent = `${summary.heightM.toFixed(1)} m`;
     byId('metricCrown').textContent = `${summary.crownWidthM.toFixed(1)} × ${summary.crownDepthM.toFixed(1)} m`;
     const authoredBand = workingRecipe.architectureParameters?.attachmentBandM
       ?? workingRecipe.branches.attachmentBandM;
-    byId('metricBranchStart').textContent = structureStats?.firstForkHeightM
+    byId('metricBranchStart').textContent = structureStats?.firstWhorlHeightM
+      ? `${structureStats.firstWhorlHeightM.toFixed(1)} m · generated first whorl`
+      : (structureStats?.firstForkHeightM
       ? `${structureStats.firstForkHeightM.toFixed(1)} m · generated first fork`
       : (authoredBand
       ? `${(workingRecipe.heightM * workingRecipe.trunk.clearRatio).toFixed(1)}–${Math.max(workingRecipe.heightM * workingRecipe.trunk.clearRatio + 0.8, authoredBand[1]).toFixed(1)} m · authored`
       : (workingRecipe.branches.attachmentScatterM > 0
         ? `${summary.firstBranchMinM.toFixed(1)}–${summary.firstBranchMaxM.toFixed(1)} m · ${summary.crownBasePercent}% datum`
-        : `${summary.crownBaseM.toFixed(1)} m / ${summary.crownBasePercent}%`));
+        : `${summary.crownBaseM.toFixed(1)} m / ${summary.crownBasePercent}%`)));
     byId('metricTrunks').textContent = workingRecipe.architectureParameters?.sharedBase
       ? `${summary.trunks} fused axes`
       : String(summary.trunks);
