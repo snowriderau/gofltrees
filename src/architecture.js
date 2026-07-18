@@ -18,14 +18,21 @@ import { catalogEntry } from './tree-catalog.js';
 const byId = (id) => document.getElementById(id);
 const STORAGE_KEY = 'ff-signature-tree-architecture-iterations-v1';
 const WORKING_KEY = 'ff-signature-tree-architecture-working-v1';
-const presetDescription = (presetId) => catalogEntry(presetId)?.description
-  ?? 'Editable deterministic tree recipe.';
+const presetDescription = (presetId) => {
+  const metadata = catalogEntry(presetId);
+  const prefix = metadata?.reviewState === 'signature-draft'
+    ? 'One-view editable draft; side, top and unseen structure are authored. '
+    : '';
+  return `${prefix}${metadata?.description ?? 'Editable deterministic tree recipe.'}`;
+};
 
 const presetSelect = byId('preset');
 for (const [id, preset] of Object.entries(SIGNATURE_PRESETS)) {
   const option = document.createElement('option');
   option.value = id;
-  option.textContent = preset.label;
+  option.textContent = catalogEntry(id)?.reviewState === 'signature-draft'
+    ? `${preset.label} — one-view draft`
+    : preset.label;
   presetSelect.append(option);
 }
 
@@ -148,10 +155,13 @@ const CONTROL_RECIPE_PATHS = {
   primaryBranches: ['branches.primaryPerTrunk', 'architectureParameters.primaryPerTree'],
   lowerBranches: ['branches.lowerPerTrunk'], branchReach: ['branches.reach'], branchRise: ['branches.rise'],
   branchDroop: ['branches.droop'], branchWhorls: ['branches.whorls'],
+  trunkTipRadius: ['trunk.tipRadiusRatio'], branchRetention: ['branches.branchRetention'],
   interiorSprays: ['branches.interiorSprays'], attachmentScatter: ['branches.attachmentScatterM'],
   weightSag: ['branches.weightSag', 'architectureParameters.midspanSag'],
   forkSpread: ['branches.forkSpread'], outwardBias: ['branches.outwardBias'],
   crownWidth: ['crown.widthM'], crownDepth: ['crown.depthM'], crownHeight: ['crown.heightM'],
+  shoulderPersistence: ['crown.shoulderPersistence'],
+  combShootRise: ['crown.combShootRise'], sprayThickness: ['crown.sprayThicknessM'],
   crownOffset: ['crown.offsetXM'], clusters: ['crown.clusters'], needleDensity: ['crown.needleDensity'],
   alphaTest: ['crown.alphaTest'], leaderPadCopies: ['crown.leaderPadCopies'],
   domeStrength: ['crown.domeStrength'], domeEdgeRatio: ['crown.domeEdgeRatio'],
@@ -163,6 +173,7 @@ const CONTROL_RECIPE_PATHS = {
   leafBillboard: ['leaves.billboard'], leafAngle: ['leaves.angle'], leafCount: ['leaves.count'],
   leafStart: ['leaves.start'], leafSize: ['leaves.size'], leafSizeVariance: ['leaves.sizeVariance'],
   leafAlphaTest: ['leaves.alphaTest'], leafRoundedNormals: ['leaves.roundedNormals'],
+  leafTipTint: ['materials.foliageTip'],
   leaderCount: ['trunk.codominantLeaders', 'leaders.count', 'architectureParameters.codominantLeaderCount'],
   hierarchyDepth: [
     'branches.hierarchyDepth', 'branches.branchOrders', 'branches.orderCount',
@@ -209,7 +220,7 @@ function architectureName(recipe) {
     'eucalypt-irregular-ascending': 'this Spotted Gum',
     'coastal-cypress-flagged': 'this Monterey Cypress',
     'scots-pine-decayed-whorls': 'this Scots Pine',
-    'young-norfolk-pine-whorled': 'this Young Norfolk Pine',
+    'norfolk-pine-whorled': 'this Norfolk Pine',
   };
   return names[recipe.architecture] ?? 'this tree';
 }
@@ -218,10 +229,11 @@ function updateArchitectureControlCopy(recipe) {
   const cottonwood = recipe.architecture === 'cottonwood-decurrent-tiered';
   const stonePine = recipe.architecture === 'stone-pine-whorled';
   const eucalypt = ['eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture);
-  const youngNorfolk = recipe.architecture === 'young-norfolk-pine-whorled';
-  byId('primaryBranchesLabel').textContent = youngNorfolk ? 'Branches / whorl' : 'Primary / trunk';
-  byId('branchWhorlsLabel').textContent = youngNorfolk ? 'Visible branch tiers' : 'Whorls';
-  byId('branchWhorls').max = youngNorfolk ? '18' : '5';
+  const norfolkPine = recipe.architecture === 'norfolk-pine-whorled';
+  byId('primaryBranchesLabel').textContent = norfolkPine ? 'Branches / whorl' : 'Primary / trunk';
+  byId('branchWhorlsLabel').textContent = norfolkPine ? 'Visible branch tiers' : 'Whorls';
+  byId('interiorSpraysLabel').textContent = norfolkPine ? 'Secondary rails / branch' : 'Interior tips / branch';
+  byId('branchWhorls').max = norfolkPine ? '18' : '5';
   byId('clearRatioLabel').textContent = eucalypt ? 'First-fork height influence' : 'Clear trunk / branch start';
   byId('clearRatioHelp').textContent = eucalypt
     ? 'Moves the generated first fork through this family’s bounded formula; the generated height is reported beside the viewer.'
@@ -300,7 +312,7 @@ function frameRequestedView(recipe, build = null) {
   const size = bounds?.getSize(new THREE.Vector3())
     ?? new THREE.Vector3(recipe.crown.widthM, recipe.heightM, recipe.crown.depthM);
   const distance = Math.max(size.y, size.x * 0.78, size.z) * 1.9;
-  const viewPadding = recipe.architecture === 'young-norfolk-pine-whorled' ? 1.35 : 1;
+  const viewPadding = recipe.architecture === 'norfolk-pine-whorled' ? 1.35 : 1;
   controls.target.copy(center);
   camera.up.set(0, 1, 0);
   if (requestedView === 'front') camera.position.set(center.x, center.y, center.z + distance * viewPadding);
@@ -350,6 +362,7 @@ function fillControls(recipe) {
   byId('trunkCount').value = recipe.trunk.count;
   byId('trunkSpacing').value = recipe.trunk.spacingM;
   byId('baseRadius').value = recipe.trunk.baseRadiusM;
+  byId('trunkTipRadius').value = Math.round((recipe.trunk.tipRadiusRatio ?? 0.09) * 100);
   byId('clearRatio').value = Math.round(recipe.trunk.clearRatio * 100);
   byId('trunkLean').value = recipe.trunk.lean;
   byId('trunkCurve').value = recipe.trunk.curve;
@@ -362,11 +375,15 @@ function fillControls(recipe) {
   byId('interiorSprays').value = recipe.branches.interiorSprays;
   byId('attachmentScatter').value = recipe.branches.attachmentScatterM;
   byId('weightSag').value = recipe.branches.weightSag;
+  byId('branchRetention').value = Math.round((recipe.branches.branchRetention ?? 1) * 100);
   byId('forkSpread').value = recipe.branches.forkSpread;
   byId('outwardBias').value = recipe.branches.outwardBias;
   byId('crownWidth').value = recipe.crown.widthM;
   byId('crownDepth').value = recipe.crown.depthM;
   byId('crownHeight').value = recipe.crown.heightM;
+  byId('shoulderPersistence').value = Math.round((recipe.crown.shoulderPersistence ?? 0) * 100);
+  byId('combShootRise').value = recipe.crown.combShootRise ?? (0.48 + recipe.branches.rise * 0.35);
+  byId('sprayThickness').value = recipe.crown.sprayThicknessM ?? 0.115;
   byId('crownOffset').value = recipe.crown.offsetXM;
   byId('clusters').value = recipe.crown.clusters;
   byId('needleDensity').value = recipe.crown.needleDensity;
@@ -387,6 +404,7 @@ function fillControls(recipe) {
   byId('barkTextureScaleY').value = recipe.bark.textureScale.y;
   byId('leafType').value = recipe.leaves.type;
   byId('leafTint').value = recipe.leaves.tint;
+  byId('leafTipTint').value = recipe.materials.foliageTip;
   byId('leafBillboard').value = recipe.leaves.billboard;
   byId('leafAngle').value = recipe.leaves.angle;
   byId('leafCount').value = recipe.leaves.count;
@@ -433,6 +451,7 @@ function collectRecipe() {
   recipe.trunk.count = Number(byId('trunkCount').value);
   recipe.trunk.spacingM = Number(byId('trunkSpacing').value);
   recipe.trunk.baseRadiusM = Number(byId('baseRadius').value);
+  recipe.trunk.tipRadiusRatio = Number(byId('trunkTipRadius').value) / 100;
   recipe.trunk.clearRatio = Number(byId('clearRatio').value) / 100;
   recipe.trunk.lean = Number(byId('trunkLean').value);
   recipe.trunk.curve = Number(byId('trunkCurve').value);
@@ -445,11 +464,15 @@ function collectRecipe() {
   recipe.branches.interiorSprays = Number(byId('interiorSprays').value);
   recipe.branches.attachmentScatterM = Number(byId('attachmentScatter').value);
   recipe.branches.weightSag = Number(byId('weightSag').value);
+  recipe.branches.branchRetention = Number(byId('branchRetention').value) / 100;
   recipe.branches.forkSpread = Number(byId('forkSpread').value);
   recipe.branches.outwardBias = Number(byId('outwardBias').value);
   recipe.crown.widthM = Number(byId('crownWidth').value);
   recipe.crown.depthM = Number(byId('crownDepth').value);
   recipe.crown.heightM = Number(byId('crownHeight').value);
+  recipe.crown.shoulderPersistence = Number(byId('shoulderPersistence').value) / 100;
+  recipe.crown.combShootRise = Number(byId('combShootRise').value);
+  recipe.crown.sprayThicknessM = Number(byId('sprayThickness').value);
   recipe.crown.offsetXM = Number(byId('crownOffset').value);
   recipe.crown.clusters = Number(byId('clusters').value);
   recipe.crown.needleDensity = Number(byId('needleDensity').value);
@@ -490,6 +513,7 @@ function collectRecipe() {
     ...(recipe.materials ?? {}),
     bark: recipe.bark.tint,
     foliage: recipe.leaves.tint,
+    foliageTip: byId('leafTipTint').value,
   };
   recipe.trunk.codominantLeaders = Number(byId('leaderCount').value);
   recipe.branches.hierarchyDepth = Number(byId('hierarchyDepth').value);
@@ -517,6 +541,9 @@ function collectRecipe() {
 
 function updateOutputs() {
   byId('clearRatioOut').value = `${byId('clearRatio').value}%`;
+  byId('trunkTipRadiusOut').value = `${byId('trunkTipRadius').value}%`;
+  byId('branchRetentionOut').value = `${byId('branchRetention').value}%`;
+  byId('shoulderPersistenceOut').value = `${byId('shoulderPersistence').value}%`;
   byId('flatnessOut').value = `${byId('flatness').value}%`;
   byId('asymmetryOut').value = `${byId('asymmetry').value}%`;
   byId('cohesionOut').value = `${byId('cohesion').value}%`;
@@ -743,17 +770,19 @@ presetSelect.addEventListener('change', () => {
 });
 
 const controlIds = [
-  'assetId', 'seed', 'heightM', 'trunkCount', 'trunkSpacing', 'baseRadius', 'clearRatio',
+  'assetId', 'seed', 'heightM', 'trunkCount', 'trunkSpacing', 'baseRadius', 'trunkTipRadius', 'clearRatio',
   'trunkLean', 'trunkCurve', 'primaryBranches', 'lowerBranches', 'branchReach', 'branchRise',
   'branchDroop', 'branchWhorls', 'interiorSprays', 'attachmentScatter', 'weightSag',
-  'forkSpread', 'outwardBias',
-  'crownWidth', 'crownDepth', 'crownHeight', 'crownOffset', 'clusters', 'needleDensity', 'alphaTest',
+  'forkSpread', 'outwardBias', 'branchRetention',
+  'crownWidth', 'crownDepth', 'crownHeight', 'shoulderPersistence', 'combShootRise', 'sprayThickness',
+  'crownOffset', 'clusters', 'needleDensity', 'alphaTest',
   'leaderPadCopies',
   'domeStrength', 'domeEdgeRatio',
   'clusterScale', 'flatness', 'asymmetry',
   'cohesion',
   'coreFill',
   ...EZ_TREE_CONTROL_IDS,
+  'leafTipTint',
   'leaderCount', 'hierarchyDepth', 'lowerScaffoldFraction', 'continuationBias',
   'planTorsion', 'tipRecovery', 'coverageScale', 'quickCoverageScale', 'windStrength',
 ];

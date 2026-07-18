@@ -11,7 +11,7 @@ import { buildCypressTree } from './families/cypress-tree.js';
 import { buildEucalyptTree } from './families/eucalypt-tree.js';
 import { buildOakTree, supportsOakRecipe } from './families/oak-tree.js';
 import { buildScotsPineTree, supportsScotsPineRecipe } from './families/scots-pine-tree.js';
-import { buildYoungNorfolkPineTree } from './families/young-norfolk-pine-tree.js';
+import { buildNorfolkPineTree } from './families/young-norfolk-pine-tree.js';
 import { buildRecursiveTree, supportsRecursiveArchitecture } from './procedural-recursive-tree.js';
 import {
   applyRoundedFoliageNormals,
@@ -180,7 +180,7 @@ function addFoliageCard(
 
 export function buildProceduralSignatureTree(inputRecipe) {
   const recipe = normaliseRecipe(inputRecipe);
-  if (recipe.architecture === 'young-norfolk-pine-whorled') return buildYoungNorfolkPineTree(recipe);
+  if (recipe.architecture === 'norfolk-pine-whorled') return buildNorfolkPineTree(recipe);
   if (recipe.architecture === 'cottonwood-decurrent-tiered') return buildCottonwoodTree(recipe);
   if (['eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture)) {
     return buildEucalyptTree(recipe);

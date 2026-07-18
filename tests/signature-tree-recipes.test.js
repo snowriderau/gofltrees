@@ -115,3 +115,17 @@ test('every published catalog entry resolves to an editable preset', () => {
     assert.ok(entry.tags.length > 0);
   }
 });
+
+test('Norfolk Pine library drafts report authored tier counts and remain visibly unaccepted', () => {
+  const young = recipeSummary(SIGNATURE_PRESETS['young-norfolk-pine-upright']);
+  const mature = recipeSummary(SIGNATURE_PRESETS['norfolk-pine-mature-open-tiers']);
+  assert.equal(young.primaryBranches, 70);
+  assert.equal(mature.primaryBranches, 96);
+  assert.equal(young.crownBasePercent, 21);
+  assert.equal(mature.crownBasePercent, 16);
+  for (const id of ['young-norfolk-pine-upright', 'norfolk-pine-mature-open-tiers']) {
+    const entry = TREE_PRESET_CATALOG.find((candidate) => candidate.id === id);
+    assert.equal(entry.reviewState, 'signature-draft');
+    assert.equal(entry.category, 'signature-draft');
+  }
+});

@@ -14,9 +14,40 @@ export const TREE_CATEGORIES = [
     label: 'Reusable forms',
     description: 'Course-neutral starting points designed to be reseeded, resized and reshaped.',
   },
+  {
+    id: 'signature-draft',
+    label: 'Editable image drafts',
+    description: 'Working procedural forms matched to a supplied signature view; unknown views remain explicitly authored.',
+  },
 ];
 
 export const TREE_PRESET_CATALOG = [
+  {
+    id: 'young-norfolk-pine-upright',
+    category: 'signature-draft',
+    form: 'Regular rising whorls',
+    source: 'User-supplied one-view draft',
+    maturity: 'Young',
+    reviewState: 'signature-draft',
+    description: 'A young Norfolk Pine with a persistent leader, complete rising tiers and continuous branch-carried comb foliage.',
+    tags: ['Norfolk Pine', 'young', 'regular tiers', 'editable draft'],
+    reference: '/local-references/walk-young-norfolk-pine.jpg',
+    referenceCrop: { scale: 1.2, focus: [0.5, 0.48] },
+    referenceTarget: 'Target · user-supplied young Norfolk Pine signature view',
+  },
+  {
+    id: 'norfolk-pine-mature-open-tiers',
+    category: 'signature-draft',
+    form: 'Open retained whorls',
+    source: 'User-supplied cropped-view draft',
+    maturity: 'Mature',
+    reviewState: 'signature-draft',
+    description: 'The same Norfolk Pine family aged through thicker shaft taper, selective branch loss, loaded tiers and supported distal foliage.',
+    tags: ['Norfolk Pine', 'mature', 'open tiers', 'editable draft'],
+    reference: '/local-references/walk-norfolk-pine-cropped-top.jpg',
+    referenceCrop: { scale: 1.2, focus: [0.48, 0.47] },
+    referenceTarget: 'Target · user-supplied mature Norfolk Pine crop; lower bole is outside the photograph',
+  },
   {
     id: 'bonnie-doon-h12-triple-umbrella',
     category: 'course-landmark',

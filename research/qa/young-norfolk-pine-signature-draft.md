@@ -33,8 +33,9 @@ Measured targets from the 960 × 1280 image:
 
 The recipe was authored from an empty configuration. It does not inherit or adapt Stone Pine, Scots Pine or Monterey Cypress architecture.
 
-- builder: `dedicated-young-norfolk-pine-v1`;
-- architecture: `young-norfolk-pine-whorled`;
+- builder: `dedicated-norfolk-pine-family-v2`;
+- architecture: `norfolk-pine-whorled`;
+- family configuration: young, narrow, fully retained tiers;
 - ground stems: 1;
 - persistent leader: yes;
 - generated height: 12.003 m;

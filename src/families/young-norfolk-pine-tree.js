@@ -129,9 +129,9 @@ function disposeSources(geometries) {
   geometries.forEach((geometry) => geometry.dispose());
 }
 
-export function buildYoungNorfolkPineTree(recipe) {
-  if (recipe.architecture !== 'young-norfolk-pine-whorled') {
-    throw new Error('buildYoungNorfolkPineTree requires a young-norfolk-pine-whorled recipe');
+export function buildNorfolkPineTree(recipe) {
+  if (!['norfolk-pine-whorled', 'young-norfolk-pine-whorled'].includes(recipe.architecture)) {
+    throw new Error('buildNorfolkPineTree requires a norfolk-pine-whorled recipe');
   }
 
   const random = seeded(recipe.seed);
@@ -139,6 +139,7 @@ export function buildYoungNorfolkPineTree(recipe) {
   const foliageParts = [];
   const foliageAnchors = [];
   const primaryPaths = [];
+  const secondaryPaths = [];
   const whorlEvents = [];
   const height = recipe.heightM;
   const trunkSegments = 22;
@@ -154,9 +155,10 @@ export function buildYoungNorfolkPineTree(recipe) {
   for (let index = 0; index < trunkSegments; index += 1) {
     const t0 = index / trunkSegments;
     const t1 = (index + 1) / trunkSegments;
+    const tipRadiusRatio = THREE.MathUtils.clamp(recipe.trunk.tipRadiusRatio ?? 0.09, 0.05, 0.32);
     const radiusAt = (t) => THREE.MathUtils.lerp(
       recipe.trunk.baseRadiusM,
-      recipe.trunk.baseRadiusM * 0.09,
+      recipe.trunk.baseRadiusM * tipRadiusRatio,
       Math.pow(t, 0.86),
     );
     woodParts.push(cylinderBetween(
@@ -170,6 +172,10 @@ export function buildYoungNorfolkPineTree(recipe) {
 
   const whorlCount = THREE.MathUtils.clamp(Math.round(recipe.branches.whorls), 4, 18);
   const branchesPerWhorl = THREE.MathUtils.clamp(Math.round(recipe.branches.primaryPerTrunk), 3, 8);
+  const secondaryForks = THREE.MathUtils.clamp(Math.round(recipe.branches.interiorSprays ?? 0), 0, 2);
+  const branchRetention = THREE.MathUtils.clamp(recipe.branches.branchRetention ?? 1, 0.45, 1);
+  const survivalRandom = seeded(recipe.seed ^ 0x4e4f5246);
+  const secondaryRandom = seeded(recipe.seed ^ 0x5345434f);
   const crownBase = Math.max(0.12 * height, height - recipe.crown.heightM);
   const crownTop = height * 0.955;
   const whorlBand = Math.max(0.5, crownTop - crownBase);
@@ -201,7 +207,12 @@ export function buildYoungNorfolkPineTree(recipe) {
     const start = trunkPoint(recipe, yRatio);
     const phase = whorlIndex * 0.61 + (random() - 0.5) * 0.07;
     const lowerRamp = 0.7 + 0.3 * Math.min(1, tierT / 0.12);
-    const upperTaper = Math.min(1, Math.pow(Math.max(0.001, (1 - tierT) / 0.88), 0.73));
+    const conicalTaper = Math.min(1, Math.pow(Math.max(0.001, (1 - tierT) / 0.88), 0.73));
+    const columnarBase = Math.min(1, Math.pow(Math.max(0.001, (1 - tierT) / 0.96), 0.17));
+    const terminalCapGate = 0.08 + 0.92 * THREE.MathUtils.clamp((1 - tierT) / 0.08, 0, 1);
+    const columnarTaper = columnarBase * terminalCapGate;
+    const shoulderPersistence = THREE.MathUtils.clamp(recipe.crown.shoulderPersistence ?? 0, 0, 1);
+    const upperTaper = THREE.MathUtils.lerp(conicalTaper, columnarTaper, shoulderPersistence);
     const crownScale = Math.max(0.035, lowerRamp * upperTaper);
     const whorlEvent = {
       index: whorlIndex,
@@ -211,16 +222,29 @@ export function buildYoungNorfolkPineTree(recipe) {
     whorlEvents.push(whorlEvent);
 
     for (let branchIndex = 0; branchIndex < branchesPerWhorl; branchIndex += 1) {
+      const branchSurvives = tierT > 0.82 || survivalRandom() <= branchRetention;
+      if (!branchSurvives) {
+        whorlEvent.branches.push({ index: branchIndex, retained: false });
+        continue;
+      }
       const azimuth = phase + branchIndex / branchesPerWhorl * Math.PI * 2;
-      const radialVariation = 0.92 + random() * 0.16;
+      const directionalBias = 1
+        + Math.cos(azimuth) * (recipe.crown.asymmetry ?? 0) * 0.45
+        + Math.sin(azimuth * 2) * (recipe.crown.asymmetry ?? 0) * 0.16;
+      const irregularReach = (recipe.crown.asymmetry ?? 0) > 0
+        ? 1 + (random() - 0.5) * recipe.crown.asymmetry * 1.1
+        : 1;
+      const radialVariation = (0.92 + random() * 0.16) * directionalBias * irregularReach;
       const xReach = recipe.crown.widthM * 0.5 * recipe.branches.reach * crownScale * radialVariation;
       const zReach = recipe.crown.depthM * 0.5 * recipe.branches.reach * crownScale * radialVariation;
       const horizontalLength = Math.hypot(Math.cos(azimuth) * xReach, Math.sin(azimuth) * zReach);
-      const liftRatio = 0.09 + recipe.branches.rise * 0.42 + tierT * 0.22
+      const liftRatio = 0.09 + recipe.branches.rise * 0.42 + tierT * (0.01 + recipe.branches.rise * 0.75)
         - recipe.branches.droop * 0.34;
+      const terminalRecovery = Math.max(0, recipe.branches.weightSag - 0.02)
+        * (recipe.branches.tipRecovery ?? 0) * 0.7;
       const end = new THREE.Vector3(
         start.x + Math.cos(azimuth) * xReach,
-        y + horizontalLength * liftRatio,
+        y + horizontalLength * (liftRatio + terminalRecovery),
         start.z + Math.sin(azimuth) * zReach,
       );
       const radial = new THREE.Vector3(Math.cos(azimuth), 0, Math.sin(azimuth));
@@ -240,6 +264,7 @@ export function buildYoungNorfolkPineTree(recipe) {
       primaryPaths.push(curve);
       whorlEvent.branches.push({
         index: branchIndex,
+        retained: true,
         attachment: start.toArray(),
         endpoint: end.toArray(),
         horizontalReachM: Number(horizontalLength.toFixed(3)),
@@ -254,9 +279,11 @@ export function buildYoungNorfolkPineTree(recipe) {
         const baseShootLength = THREE.MathUtils.clamp(horizontalLength * 0.18, 0.24, 0.7);
         const shootLength = variedLeafSize(baseShootLength, foliageControls, random);
         for (const sign of [-1, 1]) {
+          const shootRise = recipe.crown.combShootRise ?? (0.48 + recipe.branches.rise * 0.35);
+          const sprayThickness = recipe.crown.sprayThicknessM ?? 0.115;
           const shootDirection = tangent.clone().multiplyScalar(0.22)
             .addScaledVector(lateral, sign * (0.25 + recipe.branches.forkSpread * 0.28))
-            .addScaledVector(UP, 0.48 + recipe.branches.rise * 0.35)
+            .addScaledVector(UP, shootRise)
             .normalize();
           const shootEnd = attachment.clone().addScaledVector(shootDirection, shootLength);
           const plumeStart = attachment.clone().lerp(shootEnd, 0.1);
@@ -264,7 +291,7 @@ export function buildYoungNorfolkPineTree(recipe) {
           foliageParts.push(plumeBetween(
             plumeStart,
             shootEnd,
-            THREE.MathUtils.clamp(shootLength * 0.28, 0.06, 0.115),
+            THREE.MathUtils.clamp(shootLength * 0.28, 0.06, sprayThickness),
             plumeColor,
           ));
           foliageAnchors.push({
@@ -279,9 +306,73 @@ export function buildYoungNorfolkPineTree(recipe) {
         foliageParts.push(plumeBetween(
           axialStart,
           axialEnd,
-          THREE.MathUtils.clamp(shootLength * 0.24, 0.055, 0.09),
+          THREE.MathUtils.clamp(
+            shootLength * 0.24,
+            0.055,
+            (recipe.crown.sprayThicknessM ?? 0.115) <= 0.115
+              ? 0.09
+              : 0.09 + (recipe.crown.sprayThicknessM - 0.115) * 0.75,
+          ),
           foliageDark.clone().lerp(foliageTip, 0.1 + pathT * 0.2),
         ));
+      }
+      const randomsPerPair = 2 + (foliageControls.sizeVarianceIsExplicit ? 1 : 0);
+      for (let skippedPair = shootPairs; skippedPair < 12; skippedPair += 1) {
+        for (let draw = 0; draw < randomsPerPair; draw += 1) random();
+      }
+
+      for (let forkIndex = 0; forkIndex < secondaryForks; forkIndex += 1) {
+        const pathT = 0.48 + forkIndex * 0.2;
+        const forkStart = curve.getPoint(pathT);
+        const forkTangent = curve.getTangent(pathT).normalize();
+        const forkSide = new THREE.Vector3().crossVectors(UP, forkTangent).normalize();
+        const sign = (branchIndex + whorlIndex + forkIndex) % 2 === 0 ? -1 : 1;
+        const forkLength = horizontalLength * (0.32 + forkIndex * 0.05);
+        const forkEnd = forkStart.clone()
+          .addScaledVector(forkTangent, forkLength * 0.68)
+          .addScaledVector(forkSide, sign * forkLength * (0.38 + recipe.branches.forkSpread * 0.28))
+          .addScaledVector(UP, forkLength * (0.2 + recipe.branches.rise * 0.24));
+        const forkControlA = forkStart.clone()
+          .addScaledVector(forkTangent, forkLength * 0.28)
+          .addScaledVector(forkSide, sign * forkLength * 0.15);
+        const forkControlB = forkEnd.clone()
+          .addScaledVector(forkTangent, -forkLength * 0.22)
+          .addScaledVector(UP, -forkLength * recipe.branches.weightSag * 0.28);
+        const forkCurve = new THREE.CubicBezierCurve3(forkStart, forkControlA, forkControlB, forkEnd);
+        const forkRadius = Math.max(0.007, branchRadius * 0.46);
+        addCurveWood(woodParts, forkCurve, forkRadius, Math.max(0.005, forkRadius * 0.18), 5);
+        secondaryPaths.push(forkCurve);
+        const secondaryShootLength = variedLeafSize(
+          THREE.MathUtils.clamp(horizontalLength * 0.14, 0.28, 0.64),
+          foliageControls,
+          secondaryRandom,
+        );
+        const forkSprays = Math.max(2, Math.round(shootPairs * 0.42));
+        for (let sprayIndex = 0; sprayIndex < forkSprays; sprayIndex += 1) {
+          const sprayT = 0.24 + (sprayIndex + 0.5) / forkSprays * 0.7;
+          const sprayStart = forkCurve.getPoint(sprayT);
+          const sprayTangent = forkCurve.getTangent(sprayT).normalize();
+          const sprayEnd = sprayStart.clone()
+            .addScaledVector(sprayTangent, 0.18 + secondaryShootLength * 0.34)
+            .addScaledVector(UP, 0.08 + secondaryShootLength * (0.14 + recipe.branches.rise * 0.8));
+          foliageParts.push(plumeBetween(
+            sprayStart,
+            sprayEnd,
+            THREE.MathUtils.clamp(
+              secondaryShootLength * 0.2,
+              0.045,
+              (recipe.crown.sprayThicknessM ?? 0.115) * 0.86,
+            ),
+            foliageDark.clone().lerp(foliageTip, 0.2 + sprayT * 0.22),
+          ));
+          foliageAnchors.push({
+            point: sprayStart.clone(),
+            supportEnd: sprayEnd.clone(),
+            whorlIndex,
+            branchIndex,
+            secondary: true,
+          });
+        }
       }
 
       if (shootPairs > 0) {
@@ -290,7 +381,13 @@ export function buildYoungNorfolkPineTree(recipe) {
         foliageParts.push(plumeBetween(
           tipStart,
           tipEnd,
-          THREE.MathUtils.clamp(horizontalLength * 0.035, 0.035, 0.1),
+          THREE.MathUtils.clamp(
+            horizontalLength * 0.035,
+            0.035,
+            (recipe.crown.sprayThicknessM ?? 0.115) <= 0.115
+              ? 0.1
+              : 0.1 + (recipe.crown.sprayThicknessM - 0.115) * 0.9,
+          ),
           foliageTip.clone().lerp(foliageDark, 0.28),
         ));
         foliageAnchors.push({ point: tipStart.clone(), supportEnd: tipEnd.clone(), whorlIndex, branchIndex });
@@ -311,7 +408,7 @@ export function buildYoungNorfolkPineTree(recipe) {
   const foliageGeometry = mergeGeometries(foliageParts, false);
   disposeSources(woodParts);
   disposeSources(foliageParts);
-  if (!woodGeometry || !foliageGeometry) throw new Error('Unable to build Young Norfolk Pine geometry');
+  if (!woodGeometry || !foliageGeometry) throw new Error('Unable to build Norfolk Pine geometry');
 
   const barkMaterial = createTreeBarkMaterial(recipe, { vertexColors: false, roughness: 0.96 });
   const foliageMaterial = createTreeFoliageMaterial(recipe, {
@@ -322,7 +419,7 @@ export function buildYoungNorfolkPineTree(recipe) {
   const group = new THREE.Group();
   group.name = recipe.id;
   const wood = new THREE.Mesh(woodGeometry, barkMaterial);
-  wood.name = `${recipe.id}-continuous-leader-and-whorls`;
+  wood.name = `${recipe.id}-continuous-leader-and-surviving-whorls`;
   wood.castShadow = true;
   wood.receiveShadow = true;
   const foliage = new THREE.Mesh(foliageGeometry, foliageMaterial);
@@ -333,13 +430,17 @@ export function buildYoungNorfolkPineTree(recipe) {
 
   const activeControls = [
     'heightM',
-    'trunk.baseRadiusM', 'trunk.lean', 'trunk.curve',
+    'trunk.baseRadiusM', 'trunk.tipRadiusRatio', 'trunk.lean', 'trunk.curve',
     'branches.primaryPerTrunk', 'branches.whorls', 'branches.reach', 'branches.rise',
-    'branches.droop', 'branches.attachmentScatterM', 'branches.weightSag', 'branches.forkSpread',
-    'crown.widthM', 'crown.depthM', 'crown.heightM', 'crown.coverageScale',
+    'branches.droop', 'branches.branchRetention', 'branches.interiorSprays',
+    'branches.attachmentScatterM', 'branches.weightSag', 'branches.tipRecovery', 'branches.forkSpread',
+    'crown.widthM', 'crown.depthM', 'crown.heightM', 'crown.shoulderPersistence',
+    'crown.combShootRise', 'crown.sprayThicknessM',
+    'crown.asymmetry', 'crown.coverageScale',
     'bark.type', 'bark.tint', 'bark.flatShading', 'bark.textured',
     'bark.textureScale.x', 'bark.textureScale.y',
     'leaves.tint', 'leaves.count', 'leaves.start', 'leaves.size', 'leaves.sizeVariance',
+    'materials.foliageTip',
   ];
   const firstWhorlHeightM = crownBase;
   const structureStats = {
@@ -350,6 +451,8 @@ export function buildYoungNorfolkPineTree(recipe) {
     whorlCount,
     branchesPerWhorl,
     totalPrimaryBranches: primaryPaths.length,
+    secondaryBranchPaths: secondaryPaths.length,
+    branchRetention,
     leaderApexDeviationRatio: Number((Math.hypot(
       trunkPoint(recipe, 1).x,
       trunkPoint(recipe, 1).z,
@@ -359,13 +462,13 @@ export function buildYoungNorfolkPineTree(recipe) {
     mode: 'branch-bound-comb-sprays',
     supportSemantics: 'every foliage plume begins on a generated primary or secondary shoot',
     coverageScale: coverage,
-    retainedTerminalPaths: primaryPaths.length,
+    retainedTerminalPaths: primaryPaths.length + secondaryPaths.length,
     sprayCount: foliageAnchors.length,
   };
   group.userData = {
     treeArchitecture: recipe,
-    builder: 'dedicated-young-norfolk-pine-v1',
-    family: 'young-norfolk-pine',
+    builder: 'dedicated-norfolk-pine-family-v2',
+    family: 'norfolk-pine',
     activeControls,
     structureStats,
     whorlEvents,
@@ -397,3 +500,7 @@ export function buildYoungNorfolkPineTree(recipe) {
     foliageStats,
   };
 }
+
+// Saved local iterations from the first signature draft may still import the old symbol.
+// It remains an alias of the single Norfolk family implementation, not a second backend.
+export const buildYoungNorfolkPineTree = buildNorfolkPineTree;
