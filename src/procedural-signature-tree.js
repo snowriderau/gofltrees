@@ -11,7 +11,17 @@ import { buildCypressTree } from './families/cypress-tree.js';
 import { buildEucalyptTree } from './families/eucalypt-tree.js';
 import { buildOakTree, supportsOakRecipe } from './families/oak-tree.js';
 import { buildScotsPineTree, supportsScotsPineRecipe } from './families/scots-pine-tree.js';
+import { buildNorfolkPineTree } from './families/young-norfolk-pine-tree.js';
 import { buildRecursiveTree, supportsRecursiveArchitecture } from './procedural-recursive-tree.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  resolveTreeMaterialControls,
+  variedLeafSize,
+} from './tree-textures.js';
 
 function seeded(seed) {
   let state = seed >>> 0;
@@ -134,44 +144,6 @@ function makeIrregularCluster(seed) {
   return geometry;
 }
 
-function makeFoliageTexture(recipe) {
-  // Geometry probes and LLM/CLI validation run in Node, where no DOM canvas
-  // exists. The texture is a browser rendering enhancement; the procedural
-  // geometry and material contract remain valid without it.
-  if (typeof document === 'undefined') return null;
-  const random = seeded(recipe.seed ^ 0xf011a9e);
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const context = canvas.getContext('2d');
-  context.clearRect(0, 0, 256, 256);
-  // A painted needle cluster rather than an opaque green canopy patch. This
-  // follows the visual language of the editor's foliage cards: many distinct
-  // needles, transparent air at the edge, and a darker cluster interior.
-  for (let index = 0; index < recipe.crown.needleDensity; index += 1) {
-    const angle = random() * Math.PI * 2;
-    const radius = Math.sqrt(random()) * 106;
-    const x = 128 + Math.cos(angle) * radius;
-    const y = 128 + Math.sin(angle) * radius * 0.88;
-    const edge = Math.max(0, 1 - radius / 110);
-    context.globalAlpha = 0.62 + edge * 0.36;
-    context.fillStyle = random() > 0.72 ? recipe.materials.foliageTip : recipe.materials.foliage;
-    context.save();
-    context.translate(x, y);
-    context.rotate(random() * Math.PI * 2);
-    context.beginPath();
-    context.ellipse(0, 0, 0.8 + random() * 0.65, 6 + random() * 7, 0, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-  }
-  context.globalAlpha = 1;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  return texture;
-}
-
 function addFoliageCard(
   geometries,
   center,
@@ -208,8 +180,9 @@ function addFoliageCard(
 
 export function buildProceduralSignatureTree(inputRecipe) {
   const recipe = normaliseRecipe(inputRecipe);
+  if (recipe.architecture === 'norfolk-pine-whorled') return buildNorfolkPineTree(recipe);
   if (recipe.architecture === 'cottonwood-decurrent-tiered') return buildCottonwoodTree(recipe);
-  if (['eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture)) {
+  if (recipe.architecture === 'eucalypt-adaptive') {
     return buildEucalyptTree(recipe);
   }
   if (supportsOakRecipe(recipe)) return buildOakTree(recipe);
@@ -220,6 +193,18 @@ export function buildProceduralSignatureTree(inputRecipe) {
   if (recipe.architecture === 'coastal-cypress-flagged') return buildCypressTree(recipe);
   if (supportsRecursiveArchitecture(recipe.architecture)) return buildRecursiveTree(recipe);
   const random = seeded(recipe.seed);
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: recipe.crown.clusters,
+    start: 0,
+    size: recipe.crown.clusterScaleM,
+    sizeVariance: 0,
+    angle: 0,
+  });
+  const materialControls = resolveTreeMaterialControls(recipe);
+  const explicitBillboard = materialControls.leaves.billboardIsExplicit
+    ? materialControls.leaves.billboard
+    : null;
+  const cardPlaneCount = explicitBillboard === 'single' ? 1 : explicitBillboard === 'double' ? 2 : 3;
   const barkGeometries = [];
   const foliageGeometries = [];
   const foliageCardGeometries = [];
@@ -437,6 +422,18 @@ export function buildProceduralSignatureTree(inputRecipe) {
     }
   }
 
+  const eligibleFoliageAnchors = leafControls.startIsExplicit
+    ? foliageAnchors.filter((anchor) => {
+        const crownT = (anchor.point.y - crownBase) / Math.max(0.001, crownTop - crownBase);
+        return crownT >= leafControls.start;
+      })
+    : foliageAnchors;
+  const supportedFoliageAnchors = eligibleFoliageAnchors.length
+    ? eligibleFoliageAnchors
+    : foliageAnchors;
+  const requestedClusterCount = leafControls.countIsExplicit
+    ? leafControls.count * Math.max(1, supportedFoliageAnchors.length)
+    : recipe.crown.clusters;
   const clusterBase = makeIrregularCluster(recipe.seed ^ 0xa8f31);
   if (recipe.crown.coreFill > 0 && recipe.crown.foliageMode !== 'hybrid-cards') {
     for (let lobe = 0; lobe < 2; lobe += 1) {
@@ -477,26 +474,26 @@ export function buildProceduralSignatureTree(inputRecipe) {
         crownCentreY + (random() - 0.5) * recipe.crown.heightM * 0.48,
         Math.sin(angle) * recipe.crown.depthM * 0.34 * radial,
       );
-      const scale = recipe.crown.clusterScaleM * (0.72 + random() * 0.38);
-      for (let plane = 0; plane < 3; plane += 1) {
+      const scale = variedLeafSize(recipe.crown.clusterScaleM * (0.72 + random() * 0.38), leafControls, random);
+      for (let plane = 0; plane < cardPlaneCount; plane += 1) {
         addFoliageCard(
           foliageCardGeometries,
           center,
           scale,
-          angle + plane * Math.PI / 3,
+          angle + leafControls.angleRadians + plane * Math.PI / Math.max(1, cardPlaneCount),
           (random() - 0.5) * 0.18,
           0.42 + random() * 0.24,
         );
       }
     }
   }
-  for (let index = 0; index < recipe.crown.clusters; index += 1) {
+  for (let index = 0; index < requestedClusterCount; index += 1) {
     if (recipe.crown.foliageMode === 'hybrid-cards' && recipe.crown.distributionMode === 'branch-tip-pads') {
       // Terminal foliage pads: every cluster grows from a real limb endpoint.
       // Repeated clusters thicken the pad locally instead of interpolating an
       // unrelated volume across the branch scaffold.
-      const anchor = foliageAnchors[index % foliageAnchors.length];
-      const layer = Math.floor(index / foliageAnchors.length);
+      const anchor = supportedFoliageAnchors[index % supportedFoliageAnchors.length];
+      const layer = Math.floor(index / supportedFoliageAnchors.length);
       const angle = random() * Math.PI * 2;
       const padRadius = recipe.crown.clusterScaleM
         * anchor.strength
@@ -532,35 +529,38 @@ export function buildProceduralSignatureTree(inputRecipe) {
         centerY,
         anchor.point.z + Math.sin(angle) * padRadius * 0.72,
       );
-      const scale = recipe.crown.clusterScaleM
+      const legacyScale = recipe.crown.clusterScaleM
         * anchor.strength
         * recipe.crown.terminalPadScale
         * (0.85 + random() * 0.2);
-      for (let plane = 0; plane < 3; plane += 1) {
+      const scale = variedLeafSize(legacyScale, leafControls, random);
+      for (let plane = 0; plane < cardPlaneCount; plane += 1) {
         addFoliageCard(
           foliageCardGeometries,
           center,
           scale,
-          angle + plane * Math.PI / 3,
+          angle + leafControls.angleRadians + plane * Math.PI / Math.max(1, cardPlaneCount),
           (random() - 0.5) * 0.12,
           anchor.kind === 'lower' ? 0.72 : 0.58 + random() * 0.34,
           recipe.crown.terminalPadAspect,
         );
       }
-      addFoliageCard(
-        foliageCardGeometries,
-        center,
-        scale * 0.92,
-        angle,
-        (random() - 0.5) * 0.12,
-        0.56 + random() * 0.24,
-        recipe.crown.terminalPadAspect,
-        'horizontal',
-      );
+      if (!explicitBillboard) {
+        addFoliageCard(
+          foliageCardGeometries,
+          center,
+          scale * 0.92,
+          angle + leafControls.angleRadians,
+          (random() - 0.5) * 0.12,
+          0.56 + random() * 0.24,
+          recipe.crown.terminalPadAspect,
+          'horizontal',
+        );
+      }
       continue;
     }
     const angle = random() * Math.PI * 2;
-    const rimCluster = index < Math.ceil(recipe.crown.clusters * 0.18);
+    const rimCluster = index < Math.ceil(requestedClusterCount * 0.18);
     const radial = rimCluster
       ? 0.76 + random() * 0.24
       : Math.pow(random(), 0.85 + recipe.crown.cohesion * 0.95);
@@ -575,14 +575,14 @@ export function buildProceduralSignatureTree(inputRecipe) {
     y = Math.max(y, underside);
     y = Math.min(y, crownTop - recipe.crown.clusterScaleM * 0.12);
 
-    const scale = recipe.crown.clusterScaleM * (0.72 + random() * 0.58);
+    const scale = variedLeafSize(recipe.crown.clusterScaleM * (0.72 + random() * 0.58), leafControls, random);
     if (recipe.crown.foliageMode === 'hybrid-cards') {
-      for (let plane = 0; plane < 3; plane += 1) {
+      for (let plane = 0; plane < cardPlaneCount; plane += 1) {
         addFoliageCard(
           foliageCardGeometries,
           new THREE.Vector3(x, y, z),
           scale * (0.92 + random() * 0.18),
-          angle + plane * Math.PI / 3,
+          angle + leafControls.angleRadians + plane * Math.PI / Math.max(1, cardPlaneCount),
           (random() - 0.5) * 0.2,
           0.58 + random() * 0.38,
         );
@@ -601,36 +601,28 @@ export function buildProceduralSignatureTree(inputRecipe) {
   clusterBase.dispose();
 
   const barkGeometry = mergeGeometries(barkGeometries, false);
-  const foliageGeometry = foliageGeometries.length ? mergeGeometries(foliageGeometries, false) : null;
+  let foliageGeometry = foliageGeometries.length ? mergeGeometries(foliageGeometries, false) : null;
   const foliageCardGeometry = foliageCardGeometries.length ? mergeGeometries(foliageCardGeometries, false) : null;
+  if (!foliageGeometry && !foliageCardGeometry) {
+    // Keep the runtime's stable wood + foliage mesh contract even when an
+    // authored recipe deliberately requests zero leaves.
+    foliageGeometry = new THREE.BufferGeometry();
+    foliageGeometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+  }
   barkGeometries.forEach((geometry) => geometry.dispose());
   foliageGeometries.forEach((geometry) => geometry.dispose());
   foliageCardGeometries.forEach((geometry) => geometry.dispose());
   barkGeometry.computeBoundingSphere();
   foliageGeometry?.computeBoundingSphere();
   foliageCardGeometry?.computeBoundingSphere();
+  applyRoundedFoliageNormals(foliageCardGeometry, recipe);
 
-  const barkMaterial = new THREE.MeshStandardMaterial({
-    color: recipe.materials.bark,
-    roughness: 0.94,
-    metalness: 0,
-  });
-  const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: recipe.materials.foliage,
+  const barkMaterial = createTreeBarkMaterial(recipe, { roughness: 0.94 });
+  const foliageMaterial = createTreeFoliageMaterial(recipe, {
     roughness: 0.9,
-    metalness: 0,
-    flatShading: false,
+    useAlphaTexture: false,
   });
-  const foliageTexture = foliageCardGeometry ? makeFoliageTexture(recipe) : null;
-  const foliageCardMaterial = foliageCardGeometry ? new THREE.MeshStandardMaterial({
-    map: foliageTexture,
-    transparent: false,
-    alphaTest: recipe.crown.alphaTest,
-    side: THREE.DoubleSide,
-    roughness: 0.92,
-    metalness: 0,
-  }) : null;
-  if (foliageCardMaterial) foliageCardMaterial.alphaToCoverage = true;
+  const foliageCardMaterial = foliageCardGeometry ? createTreeFoliageMaterial(recipe) : null;
   const group = new THREE.Group();
   group.name = recipe.id;
   const bark = new THREE.Mesh(barkGeometry, barkMaterial);
@@ -654,7 +646,11 @@ export function buildProceduralSignatureTree(inputRecipe) {
     cards.receiveShadow = false;
     group.add(cards);
   }
-  group.userData = { treeArchitecture: recipe };
+  group.userData = {
+    treeArchitecture: recipe,
+    activeControls: ezTreeTextureControlPaths(recipe),
+    treeTextureControls: materialControls,
+  };
 
   const geometries = [barkGeometry, foliageGeometry, foliageCardGeometry].filter(Boolean);
   const triangles = geometries.reduce((total, geometry) => {

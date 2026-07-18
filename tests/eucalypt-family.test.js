@@ -107,3 +107,41 @@ test('Spotted Gum clearRatio is an active fork-height control', () => {
   dispose(lowFork);
   dispose(highFork);
 });
+
+test('all gum drafts use one adaptive builder and only publish live controls', () => {
+  const ids = [
+    'river-red-gum-mature-fairway',
+    'spotted-gum-mature-course',
+    'blackbutt-open-grown-broad-draft',
+    'blackbutt-thin-tall-draft',
+    'spotted-gum-mature-signature-draft',
+    'young-red-spotted-gum-signature-draft',
+  ];
+  for (const id of ids) {
+    const result = build(id);
+    assert.equal(result.group.userData.builder, 'eucalypt-adaptive-family-v2');
+    assert.equal(result.group.userData.family, 'eucalypt');
+    assert.equal(result.drawCalls, 2);
+    assert.ok(!result.activeControls.includes('leaves.type'));
+    assert.ok(!result.activeControls.includes('leaves.alphaTest'));
+    assert.match(result.foliageStats.supportSemantics, /leaf base is attached/);
+    dispose(result);
+  }
+});
+
+test('leader persistence and bark stocking remain independent Eucalyptus controls', () => {
+  const spreading = build('blackbutt-open-grown-broad-draft', (recipe) => {
+    recipe.trunk.leaderPersistence = 0.2;
+    recipe.bark.roughBarkHeight = 0.1;
+  });
+  const persistent = build('blackbutt-open-grown-broad-draft', (recipe) => {
+    recipe.trunk.leaderPersistence = 0.95;
+    recipe.bark.roughBarkHeight = 0.65;
+  });
+  const spreadingWood = spreading.group.children[0].geometry;
+  const persistentWood = persistent.group.children[0].geometry;
+  assert.notDeepEqual(bytes(spreadingWood.getAttribute('position')), bytes(persistentWood.getAttribute('position')));
+  assert.notDeepEqual(bytes(spreadingWood.getAttribute('color')), bytes(persistentWood.getAttribute('color')));
+  dispose(spreading);
+  dispose(persistent);
+});

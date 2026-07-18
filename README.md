@@ -53,25 +53,27 @@ comes from separating what the images prove from what the artist must author.
    but it cannot establish overall proportions.
 2. **Record provenance.** Keep the direct source page, access date, claimed species, identification
    confidence, scale evidence and image licence status. Google Images is discovery, not a licence.
-3. **Extract the architecture.** Measure or estimate total height, crown width/depth, first-branch
-   band, trunk count and lean. Describe attachment spacing, scaffold direction, sag, recovery,
-   crown voids and where foliage actually occurs.
+3. **Extract the architecture.** Normalize total height to one, measure crown width/depth/height,
+   crown base, first fork, trunk diameter and crown offset, then trace each silhouette-defining
+   trunk or limb as an ordered path. Record crown openings and unknown or occluded structure.
 4. **Choose the representation.** Use a procedural recipe for orbitable, reusable trees. Use the
    image-derived lab for a controlled signature silhouette with deliberately shallow depth. Use
    photographs to calibrate either workflow, but do not call a one-view cutout full 3D.
-5. **Start from architecture, not colour.** Ask the CLI for the supported catalog, copy the nearest
-   structural baseline, then tune dimensions, trunks, branch bands, scaffolds, terminals, crown,
-   foliage and materials—in that order.
-6. **Iterate in three views.** Save a revision only after a meaningful visual hypothesis. Compare
-   front, side/oblique and top renders at stable cameras; foliage density must not conceal an
-   incorrect branch system.
+5. **Start from architecture, not colour.** Ask the CLI for the catalog, then run `show` on the
+   nearest structural baseline. Patch only paths in `probe.activeControls`, in the order dimensions,
+   trunk transition, major scaffolds, crown openings, foliage support, leaf packet and materials.
+6. **Iterate in three views.** Keep the seed and cameras fixed. Compare normalized ratios, traced
+   paths and openings; change only the control group responsible for the earliest mismatch.
 7. **Handoff both forms.** Keep the compact JSON recipe as the editable source of truth. Export GLB
    when a portable baked runtime asset is useful, and retain the research/iteration record beside
    it.
 
 For exact evidence fields and rejection gates, see
 [`photo-to-tree.md`](.codex/skills/tree-architecture-lab/references/photo-to-tree.md) and
-[`qa-gates.md`](.codex/skills/tree-architecture-lab/references/qa-gates.md).
+[`qa-gates.md`](.codex/skills/tree-architecture-lab/references/qa-gates.md). The canonical working
+loop is [`guided-tree-matching.md`](docs/guided-tree-matching.md); use
+[`qwen-visual-brief.md`](docs/qwen-visual-brief.md) for a local vision model and
+[`v1-family-control-mapping.md`](docs/v1-family-control-mapping.md) for verified family semantics.
 
 ## CLI and LLM interface
 
@@ -94,7 +96,8 @@ Stable comparison cameras can be opened directly with
 Repository-aware Codex sessions should follow `AGENTS.md` and the
 `tree-architecture-lab` skill. The three role prompts under `.codex/agents/` separate reference
 research, recipe authoring and independent visual QA. The public, short machine entry point is
-available at `/llms.txt` when the site is running.
+available at `/llms.txt` when the site is running. An LLM must treat `show` as the live control
+contract: schema-valid stored fields are not evidence that a builder consumes them.
 
 ## What “supported” means
 

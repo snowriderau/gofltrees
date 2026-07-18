@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  applyRoundedFoliageNormals,
+  createTreeBarkMaterial,
+  createTreeFoliageMaterial,
+  ezTreeTextureControlPaths,
+  resolveEzTreeLeafControls,
+  variedLeafSize,
+} from '../tree-textures.js';
 
 const PROFILES = {
   'broadleaf-sympodial': {
@@ -272,7 +280,7 @@ function branchDirection(direction, yaw, pitch, torsion) {
   return new THREE.Vector3(Math.cos(angle) * planar, y, Math.sin(angle) * planar).normalize();
 }
 
-function addLeaf(positions, indices, colours, center, direction, length, aspect, roll, recipe, profile, random) {
+function addLeaf(positions, indices, colours, uvs, center, direction, length, aspect, roll, recipe, profile, random) {
   let normal = new THREE.Vector3(-direction.z, 0.34, direction.x).normalize();
   normal.applyAxisAngle(direction, roll);
   let side = new THREE.Vector3().crossVectors(normal, direction);
@@ -289,6 +297,7 @@ function addLeaf(positions, indices, colours, center, direction, length, aspect,
   ];
   for (const point of points) positions.push(point.x, point.y, point.z);
   indices.push(offset, offset + 1, offset + 2, offset, offset + 2, offset + 3);
+  uvs.push(0.5, 1, 1, 0.5, 0.5, 0, 0, 0.5);
   const base = new THREE.Color(recipe.materials?.foliage ?? '#294a31');
   const tip = new THREE.Color(profile.name === 'smooth-barked-apple' ? '#536947' : (recipe.materials?.foliageTip ?? '#4d6540'));
   let mix = random() * 0.35;
@@ -303,12 +312,21 @@ function buildFoliageGeometry(wood, supports, profile, recipe, sprayCount) {
   const positions = [];
   const indices = [];
   const colours = [];
+  const uvs = [];
   const leafBudget = numeric(recipe, ['crown.needleDensity'], profile.name === 'moreton-bay-fig' ? 620 : 420);
-  const leavesPerSpray = Math.round(THREE.MathUtils.clamp(
+  const legacyLeavesPerSpray = Math.round(THREE.MathUtils.clamp(
     leafBudget / (profile.name === 'smooth-barked-apple' ? 14 : 11),
     profile.name === 'smooth-barked-apple' ? 24 : 30,
     profile.name === 'smooth-barked-apple' ? 36 : 58,
   ));
+  const leafControls = resolveEzTreeLeafControls(recipe, {
+    count: legacyLeavesPerSpray,
+    start: 0.1,
+    size: profile.leafRangeM[0],
+    sizeVariance: 0,
+    angle: 0,
+  });
+  const leavesPerSpray = leafControls.countIsExplicit ? leafControls.count : legacyLeavesPerSpray;
   const sprayScale = recipe.crown.clusterScaleM * profile.sprayMultiplier;
   const crownBottom = Math.max(recipe.heightM - recipe.crown.heightM, profile.forkHeightM);
 
@@ -354,17 +372,21 @@ function buildFoliageGeometry(wood, supports, profile, recipe, sprayCount) {
       const localCount = Math.ceil(leavesPerSpray / leafPaths.length);
       const t = localIndex / Math.max(1, localCount - 1);
       const radial = new THREE.Vector3(-leafPath.direction.z, 0.18 + random() * 0.2, leafPath.direction.x).normalize();
-      const center = leafPath.start.clone().lerp(leafPath.end, 0.1 + t * 0.9)
+      const center = leafPath.start.clone().lerp(
+        leafPath.end,
+        leafControls.start + t * (1 - leafControls.start),
+      )
         .addScaledVector(radial, (leafIndex % 2 ? 1 : -1) * bearerLength * (0.035 + random() * 0.065));
       center.y += (random() - 0.55) * bearerLength * 0.07;
       const [minimumLeaf, maximumLeaf] = profile.leafRangeM;
-      const length = minimumLeaf + random() * (maximumLeaf - minimumLeaf);
-      addLeaf(positions, indices, colours, center, leafPath.direction, length, profile.leafAspect, (random() - 0.5) * Math.PI * 1.8, recipe, profile, random);
+      const length = variedLeafSize(minimumLeaf + random() * (maximumLeaf - minimumLeaf), leafControls, random);
+      addLeaf(positions, indices, colours, uvs, center, leafPath.direction, length, profile.leafAspect, leafControls.angleRadians + (random() - 0.5) * Math.PI * 1.8, recipe, profile, random);
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
@@ -522,15 +544,20 @@ export function buildAustralianBroadleafTree(recipe) {
   const innerRetention = 0.78 + (recipe.crown.coreFill ?? 0) * 0.34 + (recipe.crown.cohesion ?? 0.5) * 0.12;
   const sprayCount = Math.round(requestedSprays * coverage * profile.sprayAllocation * innerRetention);
   const foliageGeometry = buildFoliageGeometry(wood, supports, profile, recipe, sprayCount);
+  applyRoundedFoliageNormals(foliageGeometry, recipe);
   const barkGeometry = mergeGeometries(wood, false);
   wood.forEach((geometry) => geometry.dispose());
   barkGeometry.computeBoundingSphere();
 
-  const barkMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: profile.name === 'smooth-barked-apple' ? 0.82 : 0.96, metalness: 0 });
-  const foliageMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff, vertexColors: true, side: THREE.DoubleSide,
+  const barkMaterial = createTreeBarkMaterial(recipe, {
+    vertexColors: true,
+    roughness: profile.name === 'smooth-barked-apple' ? 0.82 : 0.96,
+  });
+  const foliageMaterial = createTreeFoliageMaterial(recipe, {
+    vertexColors: true,
     roughness: profile.name === 'moreton-bay-fig' ? 0.58 : 0.84,
-    metalness: 0, emissive: recipe.materials?.foliage ?? '#294a31', emissiveIntensity: 0.18,
+    emissive: recipe.materials?.foliage ?? '#294a31',
+    emissiveIntensity: 0.18,
   });
   const group = new THREE.Group();
   group.name = recipe.id;
@@ -565,6 +592,7 @@ export function buildAustralianBroadleafTree(recipe) {
       'crown.widthM', 'crown.depthM', 'crown.heightM', 'crown.offsetXM', 'crown.cohesion',
       'crown.coreFill', 'crown.clusters', 'crown.clusterScaleM', 'crown.needleDensity',
       'crown.coverageScale', 'roots.buttressCount', 'roots.buttressPlateRadiusM',
+      ...ezTreeTextureControlPaths(recipe),
     ],
   };
   const triangles = [barkGeometry, foliageGeometry].reduce((total, geometry) => {

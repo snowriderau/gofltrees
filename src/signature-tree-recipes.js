@@ -1,5 +1,118 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
+const BARK_TEXTURE_TYPES = ['birch', 'oak', 'pine', 'willow'];
+const LEAF_TEXTURE_TYPES = ['ash', 'aspen', 'oak', 'pine'];
+export const EZ_TREE_EXPLICIT_CONTROLS = Symbol.for('tree-lab.ez-tree-explicit-controls');
+
+function normaliseTint(value, fallback = '#ffffff') {
+  if (Number.isInteger(value) && value >= 0 && value <= 0xffffff) {
+    return `#${value.toString(16).padStart(6, '0')}`;
+  }
+  if (typeof value !== 'string') return fallback;
+  const compact = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(compact)) return compact;
+  if (/^0x[0-9a-f]{6}$/.test(compact)) return `#${compact.slice(2)}`;
+  return fallback;
+}
+
+function inferTextureTypes(recipe) {
+  const identity = `${recipe.species ?? ''} ${recipe.architecture ?? ''} ${recipe.foliage?.type ?? ''}`.toLowerCase();
+  if (/pinus|pine|conifer|needle|cypress/.test(identity)) return { bark: 'pine', leaves: 'pine' };
+  if (/betula|birch/.test(identity)) return { bark: 'birch', leaves: 'aspen' };
+  if (/populus|aspen|cottonwood/.test(identity)) return { bark: 'willow', leaves: 'aspen' };
+  if (/fraxinus|\bash\b/.test(identity)) return { bark: 'oak', leaves: 'ash' };
+  if (/quercus|\boak\b/.test(identity)) return { bark: 'oak', leaves: 'oak' };
+  if (/eucalyptus|corymbia|angophora|gum/.test(identity)) return { bark: 'willow', leaves: 'oak' };
+  return { bark: 'oak', leaves: 'oak' };
+}
+
+function legacyLeafDefaults(recipe) {
+  const architecture = recipe.architecture ?? '';
+  const species = recipe.species ?? '';
+  const clusterScale = Number(recipe.crown?.clusterScaleM) || 1;
+  const terminalScale = Number(recipe.crown?.terminalPadScale) || 1;
+  const needleDensity = Number(recipe.crown?.needleDensity) || 390;
+
+  if (['eucalypt-adaptive', 'eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(architecture)) {
+    return { count: 24, start: 0.12, size: 0.42, sizeVariance: 0.22 };
+  }
+  if (species === 'angophora-costata') {
+    return { count: 26, start: 0.1, size: 0.26, sizeVariance: 0.308 };
+  }
+  if (species === 'ficus-macrophylla') {
+    return { count: 56, start: 0.1, size: 0.3, sizeVariance: 0.333 };
+  }
+  if (architecture === 'cottonwood-decurrent-tiered') {
+    return { count: 35, start: 0.08, size: 0.1225, sizeVariance: 0.306 };
+  }
+  if (/^quercus-/.test(species) || architecture === 'oak-open-grown-arching') {
+    const foliageScale = species === 'quercus-lobata' ? 1.03 : (species === 'quercus-virginiana' ? 1.14 : 1.12);
+    return {
+      count: species === 'quercus-virginiana' ? 24 : 22,
+      start: 0,
+      size: clusterScale * foliageScale * terminalScale * 1.18 * 0.1775,
+      sizeVariance: 0.32,
+    };
+  }
+  if (architecture === 'coastal-cypress-flagged') {
+    return { count: 48, start: 0.08, size: 0.35, sizeVariance: 0.257 };
+  }
+  if (architecture === 'scots-pine-decayed-whorls') {
+    return {
+      count: Math.round(clamp(Math.round(needleDensity / 17), 24, 40)),
+      start: 0.62,
+      size: clusterScale * 1.08 * 0.4,
+      sizeVariance: 0.3,
+    };
+  }
+  if (architecture === 'stone-pine-whorled') {
+    const terminals = Math.max(1, Number(recipe.trunk?.count) || 1) * (
+      (Number(recipe.crown?.leaderPadCopies) || 1)
+      + (Number(recipe.branches?.primaryPerTrunk) || 1) * (2 + (Number(recipe.branches?.interiorSprays) || 0))
+    );
+    return {
+      count: Math.max(1, Math.round((Number(recipe.crown?.clusters) || terminals) / (terminals * 0.68))),
+      start: 0,
+      size: clusterScale * terminalScale * 0.95,
+      sizeVariance: 0.1,
+    };
+  }
+  const terminals = Math.max(1, Number(recipe.trunk?.count) || 1) * (
+    1 + (Number(recipe.branches?.primaryPerTrunk) || 1)
+      + (recipe.crown?.includeLowerPads ? (Number(recipe.branches?.lowerPerTrunk) || 0) : 0)
+  );
+  return {
+    count: Math.max(1, Math.round((Number(recipe.crown?.clusters) || terminals) / terminals)),
+    start: 0,
+    size: clusterScale * (recipe.crown?.distributionMode === 'branch-tip-pads' ? terminalScale * 0.95 : 1),
+    sizeVariance: recipe.crown?.distributionMode === 'branch-tip-pads' ? 0.1 : 0.25,
+  };
+}
+
+function explicitControlKeys(recipe) {
+  const previous = recipe?.[EZ_TREE_EXPLICIT_CONTROLS];
+  return {
+    bark: [...(previous?.bark ?? Object.keys(recipe?.bark ?? {}))],
+    leaves: [...(previous?.leaves ?? Object.keys(recipe?.leaves ?? {}))],
+  };
+}
+
+function attachExplicitControlKeys(recipe, keys) {
+  Object.defineProperty(recipe, EZ_TREE_EXPLICIT_CONTROLS, {
+    value: { bark: [...keys.bark], leaves: [...keys.leaves] },
+    enumerable: false,
+    configurable: true,
+  });
+  return recipe;
+}
+
+export function markEzTreeControlExplicit(recipe, group, key) {
+  if (!['bark', 'leaves'].includes(group)) return recipe;
+  const keys = explicitControlKeys(recipe);
+  if (!keys[group].includes(key)) keys[group].push(key);
+  return attachExplicitControlKeys(recipe, keys);
+}
+
 export const SIGNATURE_PRESETS = {
   'bonnie-doon-h4-twin-umbrella': {
     schema: 'ff-tree-architecture',
@@ -56,6 +169,10 @@ export const SIGNATURE_PRESETS = {
       alphaTest: 0.2,
     },
     materials: { bark: '#77634b', foliage: '#1d3825', foliageTip: '#365234' },
+    leaves: {
+      type: 'pine', tint: '#cbd7c0', billboard: 'double', angle: 0, count: 6,
+      start: 0, size: 1.83, sizeVariance: 0.1, alphaTest: 0.2, roundedNormals: true,
+    },
   },
   'bonnie-doon-h12-triple-umbrella': {
     schema: 'ff-tree-architecture',
@@ -112,6 +229,10 @@ export const SIGNATURE_PRESETS = {
       alphaTest: 0.3,
     },
     materials: { bark: '#76513a', foliage: '#34492c', foliageTip: '#617149' },
+    leaves: {
+      type: 'pine', tint: '#c3cfb8', billboard: 'double', angle: 0, count: 3,
+      start: 0, size: 2.29, sizeVariance: 0.1, alphaTest: 0.3, roundedNormals: true,
+    },
   },
   'stone-pine-mature-single': {
     schema: 'ff-tree-architecture',
@@ -228,46 +349,240 @@ export const SIGNATURE_PRESETS = {
   'river-red-gum-mature-fairway': {
     schema: 'tree-architecture-lab', schemaVersion: 2,
     id: 'river-red-gum-mature-fairway', label: 'River Red Gum · mature fairway landmark',
-    seed: 26731, architecture: 'eucalypt-sympodial', species: 'eucalyptus-camaldulensis', heightM: 28,
-    trunk: { count: 1, spacingM: 0, baseRadiusM: 1.05, lean: 0.045, curve: 0.28, clearRatio: 0.23 },
+    seed: 26731, architecture: 'eucalypt-adaptive', species: 'eucalyptus-camaldulensis', heightM: 28,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 1.05, tipRadiusRatio: 0.2,
+      lean: 0.045, curve: 0.28, clearRatio: 0.293,
+      leaderPersistence: 0.38, codominantLeaders: 3,
+    },
     branches: {
       primaryPerTrunk: 9, lowerPerTrunk: 2, reach: 1.02, rise: 0.16, droop: 0.2,
-      whorls: 1, interiorSprays: 2, attachmentScatterM: 3, weightSag: 0.31,
+      whorls: 1, branchRetention: 0.8, interiorSprays: 2, attachmentScatterM: 3, weightSag: 0.31,
       forkSpread: 0.48, outwardBias: 0, hierarchyDepth: 3, continuationBias: 0.68,
       tipRecovery: 0.38, torsion: 0.24, attachmentBandM: [6.4, 15.2],
     },
     crown: {
       widthM: 27, depthM: 24, heightM: 21.5, offsetXM: -0.6, flatness: 0.18,
+      shoulderPersistence: 0.9,
       asymmetry: 0.24, cohesion: 0.48, coreFill: 0, foliageMode: 'leaf-spray-cards',
       distributionMode: 'hierarchical-twigs', terminalPadScale: 0.48, terminalPadAspect: 1.16,
       leaderPadScale: 0.72, leaderPadCopies: 1, terminalPadYMode: 'endpoint-relative',
       domeStrength: 0, domeEdgeRatio: 0.42, includeLowerPads: true, clusters: 320,
-      clusterScaleM: 1.18, needleDensity: 360, alphaTest: 0.24,
+      clusterScaleM: 1.18, needleDensity: 360, alphaTest: 0.24, coverageScale: 1,
     },
     foliage: { type: 'broadleaf-sprays', leafShape: 'lanceolate-falcate', sprayDroop: 0.72 },
+    bark: {
+      type: 'willow', tint: '#b8ad9b', flatShading: false, textured: false,
+      roughBarkHeight: 0.2, furrowStrength: 0.58, textureScale: { x: 1, y: 1 },
+    },
+    leaves: {
+      type: 'oak', tint: '#526451', billboard: 'double', angle: 0, count: 24,
+      start: 0.16, size: 0.54, sizeVariance: 0.25, alphaTest: 0, roundedNormals: true,
+    },
     materials: { bark: '#d1c7b2', foliage: '#526451', foliageTip: '#74806a' },
   },
   'spotted-gum-mature-course': {
     schema: 'tree-architecture-lab', schemaVersion: 2,
     id: 'spotted-gum-mature-course', label: 'Spotted Gum · mature course tree',
-    seed: 27183, architecture: 'eucalypt-irregular-ascending', species: 'corymbia-maculata', heightM: 26,
-    trunk: { count: 1, spacingM: 0, baseRadiusM: 0.48, lean: 0.025, curve: 0.14, clearRatio: 0.3 },
+    seed: 27183, architecture: 'eucalypt-adaptive', species: 'corymbia-maculata', heightM: 26,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 0.48, tipRadiusRatio: 0.14,
+      lean: 0.025, curve: 0.14, clearRatio: 0.48,
+      leaderPersistence: 0.86, codominantLeaders: 2,
+    },
     branches: {
       primaryPerTrunk: 11, lowerPerTrunk: 2, reach: 0.92, rise: 0.28, droop: 0.13,
-      whorls: 1, interiorSprays: 2, attachmentScatterM: 2.8, weightSag: 0.15,
+      whorls: 1, branchRetention: 0.84, interiorSprays: 2, attachmentScatterM: 2.8, weightSag: 0.15,
       forkSpread: 0.31, outwardBias: 0, hierarchyDepth: 3, continuationBias: 0.74,
       tipRecovery: 0.32, torsion: 0.18, attachmentBandM: [7.3, 15.8],
     },
     crown: {
       widthM: 14.5, depthM: 12.5, heightM: 18, offsetXM: 0.25, flatness: 0.18,
+      shoulderPersistence: 0.82,
       asymmetry: 0.16, cohesion: 0.58, coreFill: 0.06, foliageMode: 'leaf-spray-cards',
       distributionMode: 'hierarchical-twigs', terminalPadScale: 0.74, terminalPadAspect: 0.62,
       leaderPadScale: 0.82, leaderPadCopies: 3, terminalPadYMode: 'endpoint-relative',
       domeStrength: 0.18, domeEdgeRatio: 0.34, includeLowerPads: true, clusters: 440,
-      clusterScaleM: 0.92, needleDensity: 330, alphaTest: 0.2,
+      clusterScaleM: 0.92, needleDensity: 330, alphaTest: 0.2, coverageScale: 1,
     },
     foliage: { type: 'broadleaf-sprays', leafShape: 'lanceolate-falcate', sprayDroop: 0.38 },
+    bark: {
+      type: 'willow', tint: '#bcb29f', flatShading: false, textured: false,
+      roughBarkHeight: 0.02, furrowStrength: 0.06, textureScale: { x: 1, y: 1 },
+    },
+    leaves: {
+      type: 'oak', tint: '#34463a', billboard: 'double', angle: 0, count: 24,
+      start: 0.16, size: 0.5, sizeVariance: 0.24, alphaTest: 0, roundedNormals: true,
+    },
     materials: { bark: '#aaa08f', foliage: '#34463a', foliageTip: '#66705a' },
+  },
+  'blackbutt-open-grown-broad-draft': {
+    schema: 'tree-architecture-lab', schemaVersion: 2,
+    id: 'blackbutt-open-grown-broad-draft', label: 'Blackbutt-labelled gum · broad open-grown draft',
+    seed: 31841, architecture: 'eucalypt-adaptive', species: 'eucalyptus-pilularis-unverified', heightM: 32,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 0.7, tipRadiusRatio: 0.1,
+      lean: 0.012, curve: 0.18, clearRatio: 0.35,
+      leaderPersistence: 0.44, codominantLeaders: 4,
+    },
+    branches: {
+      primaryPerTrunk: 14, lowerPerTrunk: 2, reach: 0.77, rise: 0.55, droop: 0.12,
+      whorls: 1, branchRetention: 0.9, interiorSprays: 0, attachmentScatterM: 1.8,
+      weightSag: 0.18, forkSpread: 0.5, outwardBias: 0, hierarchyDepth: 3,
+      continuationBias: 0.72, tipRecovery: 0.42, torsion: 0.28,
+    },
+    crown: {
+      widthM: 26.9, depthM: 18.5, heightM: 27.2, offsetXM: -0.25,
+      shoulderPersistence: 0.72, asymmetry: 0.38, flatness: 0, cohesion: 0,
+      coreFill: 0, foliageMode: 'leaf-spray-cards', distributionMode: 'hierarchical-twigs',
+      clusters: 220, clusterScaleM: 0.9, needleDensity: 320, alphaTest: 0.2,
+      coverageScale: 1.8,
+    },
+    foliage: { type: 'broadleaf-sprays', leafShape: 'lanceolate-falcate', sprayDroop: 0.52 },
+    bark: {
+      type: 'willow', tint: '#a99d8c', flatShading: false, textured: false,
+      roughBarkHeight: 0.34, furrowStrength: 0.62, textureScale: { x: 1, y: 1 },
+    },
+    leaves: {
+      type: 'oak', tint: '#566650', billboard: 'double', angle: 0, count: 40,
+      start: 0.1, size: 0.38, sizeVariance: 0.28, alphaTest: 0, roundedNormals: true,
+    },
+    materials: { bark: '#a99d8c', foliage: '#566650', foliageTip: '#83906e' },
+    provenance: {
+      identificationConfidence: 0.42, architectureConfidence: 0.78, scaleConfidence: 0.2,
+      evidenceMode: 'user-supplied-single-view-signature-draft', rightsStatus: 'research-only-source-unknown',
+      referenceSha256: '48e94339a67d993df254ce1ac7578413efdeab566fab6c491afeb8d59107d455',
+      viewRole: 'signature-front', heightMAuthored: true, groundVisible: true, rearStructureKnown: false,
+      evidenceViews: ['signature-front'], unsupportedViews: ['side', 'top', 'right-crown-edge'],
+      localReference: '/local-references/gum-blackbutt-broad.jpg',
+      referenceTarget: 'Target · broad open-grown gum; Blackbutt identity is a filename/user claim',
+    },
+  },
+  'blackbutt-thin-tall-draft': {
+    schema: 'tree-architecture-lab', schemaVersion: 2,
+    id: 'blackbutt-thin-tall-draft', label: 'Blackbutt-labelled gum · thin tall vase draft',
+    seed: 31843, architecture: 'eucalypt-adaptive', species: 'eucalyptus-pilularis-unverified', heightM: 42,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 0.78, tipRadiusRatio: 0.08,
+      lean: 0.008, curve: 0.08, clearRatio: 0.377,
+      leaderPersistence: 0.7, codominantLeaders: 5,
+    },
+    branches: {
+      primaryPerTrunk: 14, lowerPerTrunk: 1, reach: 0.88, rise: 0.88, droop: 0.05,
+      whorls: 1, branchRetention: 0.9, interiorSprays: 0, attachmentScatterM: 1.2,
+      weightSag: 0.1, forkSpread: 0.4, outwardBias: 0, hierarchyDepth: 3,
+      continuationBias: 0.82, tipRecovery: 0.5, torsion: 0.12,
+    },
+    crown: {
+      widthM: 25.9, depthM: 17, heightM: 25.5, offsetXM: 0.9,
+      shoulderPersistence: 0.58, asymmetry: 0.24, flatness: 0, cohesion: 0,
+      coreFill: 0, foliageMode: 'leaf-spray-cards', distributionMode: 'hierarchical-twigs',
+      clusters: 210, clusterScaleM: 0.9, needleDensity: 300, alphaTest: 0.2,
+      coverageScale: 1.5,
+    },
+    foliage: { type: 'broadleaf-sprays', leafShape: 'lanceolate-falcate', sprayDroop: 0.45 },
+    bark: {
+      type: 'willow', tint: '#b7aa96', flatShading: false, textured: false,
+      roughBarkHeight: 0.42, furrowStrength: 0.66, textureScale: { x: 1, y: 1 },
+    },
+    leaves: {
+      type: 'oak', tint: '#405744', billboard: 'double', angle: 0, count: 44,
+      start: 0.11, size: 0.36, sizeVariance: 0.24, alphaTest: 0, roundedNormals: true,
+    },
+    materials: { bark: '#b7aa96', foliage: '#405744', foliageTip: '#72836a' },
+    provenance: {
+      identificationConfidence: 0.48, architectureConfidence: 0.86, scaleConfidence: 0.2,
+      evidenceMode: 'user-supplied-single-view-signature-draft', rightsStatus: 'research-only-source-unknown',
+      referenceSha256: '1a27c051c59dd6c3964625c1b8d58fd8da24d7b192968942b7a8552327542a9d',
+      viewRole: 'signature-front', heightMAuthored: true, groundVisible: true, rearStructureKnown: false,
+      evidenceViews: ['signature-front'], unsupportedViews: ['side', 'top'],
+      localReference: '/local-references/gum-blackbutt-thin-tall.jpg',
+      referenceTarget: 'Target · thin tall gum with rough lower stocking and pale ascending axes',
+    },
+  },
+  'spotted-gum-mature-signature-draft': {
+    schema: 'tree-architecture-lab', schemaVersion: 2,
+    id: 'spotted-gum-mature-signature-draft', label: 'Spotted Gum-labelled · mature broad shoulder draft',
+    seed: 31847, architecture: 'eucalypt-adaptive', species: 'corymbia-maculata-unverified', heightM: 35,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 0.77, tipRadiusRatio: 0.08,
+      lean: 0.004, curve: 0.07, clearRatio: 0.314,
+      leaderPersistence: 0.5, codominantLeaders: 2,
+    },
+    branches: {
+      primaryPerTrunk: 14, lowerPerTrunk: 0, reach: 1, rise: 0.08, droop: 0.18,
+      whorls: 1, branchRetention: 0.86, interiorSprays: 0, attachmentScatterM: 2,
+      weightSag: 0.3, forkSpread: 0.48, outwardBias: 0, hierarchyDepth: 3,
+      continuationBias: 0.68, tipRecovery: 0.42, torsion: 0.32,
+    },
+    crown: {
+      widthM: 25.5, depthM: 18.5, heightM: 21.2, offsetXM: 0,
+      shoulderPersistence: 0.94, asymmetry: 0.36, flatness: 0, cohesion: 0,
+      coreFill: 0, foliageMode: 'leaf-spray-cards', distributionMode: 'hierarchical-twigs',
+      clusters: 220, clusterScaleM: 1.1, needleDensity: 300, alphaTest: 0.2,
+      coverageScale: 1.6,
+    },
+    foliage: { type: 'broadleaf-sprays', leafShape: 'lanceolate-falcate', sprayDroop: 0.62 },
+    bark: {
+      type: 'willow', tint: '#b9b2a4', flatShading: false, textured: false,
+      roughBarkHeight: 0.01, furrowStrength: 0.05, textureScale: { x: 1, y: 1 },
+    },
+    leaves: {
+      type: 'oak', tint: '#455445', billboard: 'double', angle: 0, count: 38,
+      start: 0.1, size: 0.4, sizeVariance: 0.27, alphaTest: 0, roundedNormals: true,
+    },
+    materials: { bark: '#b9b2a4', foliage: '#455445', foliageTip: '#75806a' },
+    provenance: {
+      identificationConfidence: 0.52, architectureConfidence: 0.86, scaleConfidence: 0.2,
+      evidenceMode: 'user-supplied-single-view-signature-draft', rightsStatus: 'research-only-source-unknown',
+      referenceSha256: 'e901be2f7585c5b1159b9d6406735911c44d1a152ebe686ff9734d162330195b',
+      viewRole: 'signature-front', heightMAuthored: true, groundVisible: true, rearStructureKnown: false,
+      evidenceViews: ['signature-front'], unsupportedViews: ['side', 'top', 'left-crown-edge'],
+      localReference: '/local-references/gum-mature-spotted.jpg',
+      referenceTarget: 'Target · mature smooth-barked gum with high broad loaded crown',
+    },
+  },
+  'young-red-spotted-gum-signature-draft': {
+    schema: 'tree-architecture-lab', schemaVersion: 2,
+    id: 'young-red-spotted-gum-signature-draft', label: 'Young red/spotted-gum-labelled · upright draft',
+    seed: 31849, architecture: 'eucalypt-adaptive', species: 'eucalypt-red-spotted-unverified', heightM: 18,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 0.3, tipRadiusRatio: 0.04,
+      lean: 0.002, curve: 0.035, clearRatio: 0.36,
+      leaderPersistence: 0.98, codominantLeaders: 1,
+    },
+    branches: {
+      primaryPerTrunk: 14, lowerPerTrunk: 0, reach: 0.65, rise: 0.78, droop: 0.02,
+      whorls: 1, branchRetention: 1, interiorSprays: 0, attachmentScatterM: 0.4,
+      weightSag: 0.04, forkSpread: 0.3, outwardBias: 0, hierarchyDepth: 3,
+      continuationBias: 0.88, tipRecovery: 0.5, torsion: 0.08,
+    },
+    crown: {
+      widthM: 8.4, depthM: 6.6, heightM: 13.5, offsetXM: 0,
+      shoulderPersistence: 0.05, asymmetry: 0.1, flatness: 0, cohesion: 0,
+      coreFill: 0, foliageMode: 'leaf-spray-cards', distributionMode: 'hierarchical-twigs',
+      clusters: 190, clusterScaleM: 0.7, needleDensity: 320, alphaTest: 0.2,
+      coverageScale: 1.8,
+    },
+    foliage: { type: 'broadleaf-sprays', leafShape: 'lanceolate-falcate', sprayDroop: 0.32 },
+    bark: {
+      type: 'willow', tint: '#b9b19f', flatShading: false, textured: false,
+      roughBarkHeight: 0.05, furrowStrength: 0.12, textureScale: { x: 1, y: 1 },
+    },
+    leaves: {
+      type: 'oak', tint: '#5f704b', billboard: 'double', angle: 0, count: 50,
+      start: 0.08, size: 0.28, sizeVariance: 0.2, alphaTest: 0, roundedNormals: true,
+    },
+    materials: { bark: '#b9b19f', foliage: '#5f704b', foliageTip: '#8a9667' },
+    provenance: {
+      identificationConfidence: 0.25, architectureConfidence: 0.58, scaleConfidence: 0.12,
+      evidenceMode: 'user-supplied-cropped-signature-draft', rightsStatus: 'research-only-source-unknown',
+      referenceSha256: '59cd198dc042d16d094dbf4aa036a82b1db12735f2116d6c2d6c0fcc42b00890',
+      viewRole: 'cropped-signature-front', heightMAuthored: true, groundVisible: false, rearStructureKnown: false,
+      evidenceViews: ['cropped-signature-front'], unsupportedViews: ['apex', 'ground-contact', 'side', 'top', 'crown-edges'],
+      localReference: '/local-references/gum-young-red-spotted.jpeg',
+      referenceTarget: 'Target · central young upright gum only; adjacent trees are excluded',
+    },
   },
   'smooth-barked-apple-open-grown': {
     schema: 'tree-architecture-lab', schemaVersion: 2,
@@ -358,12 +673,16 @@ export const SIGNATURE_PRESETS = {
       widthM: 17.5, depthM: 14.5, heightM: 19, offsetXM: 0.2, flatness: 0.14,
       asymmetry: 0.18, cohesion: 0.61, coreFill: 0, foliageMode: 'broadleaf-twig-sprays',
       distributionMode: 'branch-order-endpoints', terminalPadScale: 0.68, terminalPadAspect: 0.78,
-      leaderPadScale: 0.84, leaderPadCopies: 1, terminalPadYMode: 'endpoint-relative',
-      domeStrength: 0, domeEdgeRatio: 0.38, includeLowerPads: true, clusters: 680,
+      leaderPadScale: 0.84, leaderPadCopies: 1, terminalPadYMode: 'dome-profile',
+      domeStrength: 0.6, domeEdgeRatio: 0.55, includeLowerPads: true, clusters: 680,
       coverageScale: 1.35, clusterScaleM: 0.86, needleDensity: 460, alphaTest: 0.18,
     },
     foliage: { type: 'broadleaf-twig-sprays', leafShape: 'deltoid-serrate', sprayDroop: 0.08 },
     materials: { bark: '#625f58', foliage: '#40583a', foliageTip: '#68765a' },
+    leaves: {
+      type: 'aspen', tint: '#c7d2b8', billboard: 'double', angle: 0, count: 35,
+      start: 0.08, size: 0.1225, sizeVariance: 0.31, alphaTest: 0.18, roundedNormals: true,
+    },
   },
   'english-oak-mature-open-course': {
     schema: 'tree-architecture-lab', schemaVersion: 2,
@@ -462,20 +781,159 @@ export const SIGNATURE_PRESETS = {
     foliage: { type: 'paired-short-needle-shoot-tufts', leafShape: 'needle-tufts' },
     materials: { bark: '#8a5c3e', foliage: '#31533c', foliageTip: '#587052' },
   },
+  'young-norfolk-pine-upright': {
+    schema: 'tree-architecture-lab', schemaVersion: 2,
+    id: 'young-norfolk-pine-upright', label: 'Young Norfolk Pine · upright regular whorls',
+    seed: 18072, architecture: 'norfolk-pine-whorled', species: 'araucaria-heterophylla', heightM: 12,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 0.24, tipRadiusRatio: 0.09,
+      lean: 0.006, curve: 0.025, clearRatio: 0.22,
+    },
+    branches: {
+      primaryPerTrunk: 5, lowerPerTrunk: 0, reach: 1, rise: 0.28, droop: 0.015,
+      whorls: 14, branchRetention: 1, interiorSprays: 0, attachmentScatterM: 0.08, weightSag: 0.02,
+      forkSpread: 0.48, outwardBias: 0, hierarchyDepth: 2, continuationBias: 1,
+      tipRecovery: 0.26, torsion: 0,
+    },
+    crown: {
+      widthM: 7.7, depthM: 6.5, heightM: 9.48, offsetXM: 0, flatness: 0,
+      asymmetry: 0, cohesion: 0, coreFill: 0, foliageMode: 'needle-shoot-tuft-cards',
+      distributionMode: 'terminal-shoot-length', terminalPadScale: 0.52, terminalPadAspect: 0.22,
+      leaderPadScale: 0.4, leaderPadCopies: 1, terminalPadYMode: 'endpoint-relative',
+      domeStrength: 0, domeEdgeRatio: 0.35, includeLowerPads: false, clusters: 240,
+      clusterScaleM: 0.52, needleDensity: 520, alphaTest: 0.28, coverageScale: 1.1,
+      shoulderPersistence: 0, combShootRise: 0.578, sprayThicknessM: 0.115,
+    },
+    architectureParameters: {
+      branchOrders: 2, continuationBias: 1, planTorsion: 0,
+      midspanSag: 0.02, terminalRecovery: 0.26,
+    },
+    foliage: { type: 'norfolk-comb-sprays', leafShape: 'dense-awl-scale-shoots' },
+    bark: {
+      type: 'pine', tint: '#65594b', flatShading: false, textured: true,
+      textureScale: { x: 1.2, y: 3.2 },
+    },
+    leaves: {
+      type: 'pine', tint: '#183a24', billboard: 'double', angle: 0, count: 11,
+      start: 0.08, size: 0.46, sizeVariance: 0.14, alphaTest: 0.28, roundedNormals: false,
+    },
+    materials: { bark: '#65594b', foliage: '#183a24', foliageTip: '#496b3e' },
+    provenance: {
+      identificationConfidence: 0.9,
+      architectureConfidence: 0.82,
+      scaleConfidence: 0.35,
+      evidenceMode: 'user-supplied-single-view-signature-draft',
+      rightsStatus: 'research-only-user-supplied',
+      referenceSha256: 'ae2bde7bfeb83fea239a3eb9112a1c3d3bce48f8734253aab60198cdbba9c519',
+      viewRole: 'signature-front',
+      heightMAuthored: true,
+      groundVisible: true,
+      rearStructureKnown: false,
+      evidenceViews: ['signature-front'],
+      unsupportedViews: ['side', 'top'],
+      localReference: '/local-references/walk-young-norfolk-pine.jpg',
+      referenceCrop: { scale: 1.2, focus: [0.5, 0.48] },
+      referenceTarget: 'Target · user-supplied young Norfolk Pine signature view',
+    },
+  },
+  'norfolk-pine-mature-open-tiers': {
+    schema: 'tree-architecture-lab', schemaVersion: 2,
+    id: 'norfolk-pine-mature-open-tiers', label: 'Norfolk Pine · mature open tiers',
+    seed: 28172, architecture: 'norfolk-pine-whorled', species: 'araucaria-heterophylla', heightM: 24,
+    trunk: {
+      count: 1, spacingM: 0, baseRadiusM: 0.58, tipRadiusRatio: 0.27,
+      lean: -0.018, curve: 0.018, clearRatio: 0.16,
+    },
+    branches: {
+      primaryPerTrunk: 6, lowerPerTrunk: 0, reach: 1.04, rise: 0.06, droop: 0.25,
+      whorls: 16, branchRetention: 0.76, interiorSprays: 2, attachmentScatterM: 0.22,
+      weightSag: 0.24, forkSpread: 0.38, outwardBias: 0, hierarchyDepth: 3,
+      continuationBias: 1, tipRecovery: 0.48, torsion: 0,
+    },
+    crown: {
+      widthM: 13.2, depthM: 10.8, heightM: 20.2, offsetXM: 0, flatness: 0,
+      shoulderPersistence: 0.95,
+      asymmetry: 0.42, cohesion: 0, coreFill: 0, foliageMode: 'needle-shoot-tuft-cards',
+      distributionMode: 'terminal-shoot-length', terminalPadScale: 0.72, terminalPadAspect: 0.2,
+      leaderPadScale: 0.42, leaderPadCopies: 1, terminalPadYMode: 'endpoint-relative',
+      domeStrength: 0, domeEdgeRatio: 0.35, includeLowerPads: false, clusters: 260,
+      clusterScaleM: 0.95, needleDensity: 560, alphaTest: 0.28, coverageScale: 1.25,
+      combShootRise: 0.28, sprayThicknessM: 0.26,
+    },
+    architectureParameters: {
+      branchOrders: 3, continuationBias: 1, planTorsion: 0,
+      midspanSag: 0.24, terminalRecovery: 0.48,
+    },
+    foliage: { type: 'norfolk-comb-sprays', leafShape: 'dense-awl-scale-shoots' },
+    bark: {
+      type: 'pine', tint: '#4e4841', flatShading: false, textured: true,
+      textureScale: { x: 1.05, y: 3.8 },
+    },
+    leaves: {
+      type: 'pine', tint: '#315a42', billboard: 'double', angle: 0, count: 9,
+      start: 0.28, size: 1.16, sizeVariance: 0.22, alphaTest: 0.3, roundedNormals: false,
+    },
+    materials: { bark: '#4e4841', foliage: '#315a42', foliageTip: '#82936c' },
+    provenance: {
+      identificationConfidence: 0.9,
+      architectureConfidence: 0.7,
+      scaleConfidence: 0.2,
+      evidenceMode: 'user-supplied-cropped-signature-draft',
+      rightsStatus: 'research-only-user-supplied',
+      referenceSha256: 'aaa62980df1f6fbe8477a735bbac5075be89a55c7ed15f7bcd9a37fc3b5607bb',
+      foliageReferenceSha256: 'd30cd7dd29368f0137c23285d64685ac9ee6ef6747d4ede59d95946656cc043f',
+      viewRole: 'cropped-signature-front',
+      heightMAuthored: true,
+      groundVisible: false,
+      lowerStructureBasis: 'authored-unverified',
+      rearStructureKnown: false,
+      evidenceViews: ['cropped-signature-front', 'foliage-detail'],
+      unsupportedViews: ['ground-contact', 'full-crown-base', 'side', 'top'],
+      localReference: '/local-references/walk-norfolk-pine-cropped-top.jpg',
+      referenceCrop: { scale: 1.2, focus: [0.48, 0.47] },
+      referenceTarget: 'Target · user-supplied mature Norfolk Pine crop; lower bole is outside the photograph',
+    },
+  },
 };
 
 export function cloneRecipe(recipe) {
-  return structuredClone(recipe);
+  const cloned = structuredClone(recipe);
+  const keys = recipe?.[EZ_TREE_EXPLICIT_CONTROLS];
+  return keys ? attachExplicitControlKeys(cloned, keys) : cloned;
 }
 
 export function normaliseRecipe(input) {
+  const explicitKeys = explicitControlKeys(input);
   const recipe = cloneRecipe(input);
+  const legacyEucalyptArchitecture = recipe.architecture;
+  if (recipe.architecture === 'young-norfolk-pine-whorled') {
+    recipe.architecture = 'norfolk-pine-whorled';
+  }
+  if (['eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture)) {
+    recipe.architecture = 'eucalypt-adaptive';
+  }
   recipe.seed = Math.round(clamp(recipe.seed, 1, 2147483646));
   recipe.heightM = clamp(recipe.heightM, 3, 45);
   recipe.trunk.count = Math.round(clamp(recipe.trunk.count, 1, 6));
   recipe.trunk.spacingM = clamp(recipe.trunk.spacingM, 0, 8);
   recipe.trunk.baseRadiusM = clamp(recipe.trunk.baseRadiusM, 0.08, 1.5);
-  recipe.trunk.lean = clamp(recipe.trunk.lean, 0, 0.45);
+  if (['norfolk-pine-whorled', 'eucalypt-adaptive'].includes(recipe.architecture)) {
+    recipe.trunk.tipRadiusRatio = clamp(recipe.trunk.tipRadiusRatio ?? 0.09, 0.05, 0.32);
+  }
+  if (recipe.architecture === 'eucalypt-adaptive') {
+    const spottedLegacy = legacyEucalyptArchitecture === 'eucalypt-irregular-ascending';
+    recipe.trunk.leaderPersistence = clamp(
+      recipe.trunk.leaderPersistence ?? (spottedLegacy ? 0.82 : 0.42),
+      0,
+      1,
+    );
+    recipe.trunk.codominantLeaders = Math.round(clamp(
+      recipe.trunk.codominantLeaders ?? (spottedLegacy ? 2 : 3),
+      1,
+      5,
+    ));
+  }
+  recipe.trunk.lean = clamp(recipe.trunk.lean, -0.45, 0.45);
   recipe.trunk.curve = clamp(recipe.trunk.curve, 0, 0.8);
   recipe.trunk.clearRatio = clamp(recipe.trunk.clearRatio, 0.05, 0.82);
   recipe.branches.primaryPerTrunk = Math.round(clamp(recipe.branches.primaryPerTrunk, 2, 18));
@@ -483,7 +941,14 @@ export function normaliseRecipe(input) {
   recipe.branches.reach = clamp(recipe.branches.reach, 0.25, 1.5);
   recipe.branches.rise = clamp(recipe.branches.rise, -0.2, 0.6);
   recipe.branches.droop = clamp(recipe.branches.droop, 0, 0.5);
-  recipe.branches.whorls = Math.round(clamp(recipe.branches.whorls ?? 3, 1, 5));
+  recipe.branches.whorls = Math.round(clamp(
+    recipe.branches.whorls ?? 3,
+    1,
+    recipe.architecture === 'norfolk-pine-whorled' ? 18 : 5,
+  ));
+  if (['norfolk-pine-whorled', 'eucalypt-adaptive'].includes(recipe.architecture)) {
+    recipe.branches.branchRetention = clamp(recipe.branches.branchRetention ?? 1, 0.35, 1);
+  }
   recipe.branches.interiorSprays = Math.round(clamp(recipe.branches.interiorSprays ?? 0, 0, 2));
   recipe.branches.attachmentScatterM = clamp(recipe.branches.attachmentScatterM ?? 0, 0, 6);
   recipe.branches.weightSag = clamp(recipe.branches.weightSag ?? 0, 0, 0.45);
@@ -542,6 +1007,17 @@ export function normaliseRecipe(input) {
   recipe.crown.widthM = clamp(recipe.crown.widthM, 1, 55);
   recipe.crown.depthM = clamp(recipe.crown.depthM, 1, 50);
   recipe.crown.heightM = clamp(recipe.crown.heightM, 1, recipe.heightM * 0.95);
+  if (['norfolk-pine-whorled', 'eucalypt-adaptive'].includes(recipe.architecture)) {
+    recipe.crown.shoulderPersistence = clamp(recipe.crown.shoulderPersistence ?? 0, 0, 1);
+  }
+  if (recipe.architecture === 'norfolk-pine-whorled') {
+    recipe.crown.combShootRise = clamp(
+      recipe.crown.combShootRise ?? (0.48 + recipe.branches.rise * 0.35),
+      0.05,
+      0.9,
+    );
+    recipe.crown.sprayThicknessM = clamp(recipe.crown.sprayThicknessM ?? 0.115, 0.04, 0.3);
+  }
   recipe.crown.offsetXM = clamp(recipe.crown.offsetXM, -12, 12);
   recipe.crown.flatness = clamp(recipe.crown.flatness, 0, 1);
   recipe.crown.asymmetry = clamp(recipe.crown.asymmetry, 0, 0.8);
@@ -576,7 +1052,51 @@ export function normaliseRecipe(input) {
   recipe.crown.clusterScaleM = clamp(recipe.crown.clusterScaleM, 0.3, 4);
   recipe.crown.needleDensity = Math.round(clamp(recipe.crown.needleDensity ?? 390, 120, 1200));
   recipe.crown.alphaTest = clamp(recipe.crown.alphaTest ?? 0.3, 0.05, 0.8);
-  return recipe;
+  const inferredTextures = inferTextureTypes(recipe);
+  const legacyMaterials = { ...(recipe.materials ?? {}) };
+  const bark = { ...(recipe.bark ?? {}) };
+  const leaves = { ...(recipe.leaves ?? {}) };
+  const leafDefaults = legacyLeafDefaults(recipe);
+  recipe.bark = {
+    type: BARK_TEXTURE_TYPES.includes(bark.type) ? bark.type : inferredTextures.bark,
+    tint: normaliseTint(bark.tint, normaliseTint(legacyMaterials.bark)),
+    flatShading: bark.flatShading === true,
+    textured: bark.textured !== false,
+    textureScale: {
+      x: clamp(bark.textureScale?.x ?? 1, 0.5, 5),
+      y: clamp(bark.textureScale?.y ?? 1, 0.5, 5),
+    },
+    ...(recipe.architecture === 'eucalypt-adaptive' ? {
+      roughBarkHeight: clamp(bark.roughBarkHeight ?? 0.18, 0, 1),
+      furrowStrength: clamp(bark.furrowStrength ?? 0.24, 0, 1),
+    } : {}),
+  };
+  recipe.leaves = {
+    type: LEAF_TEXTURE_TYPES.includes(leaves.type) ? leaves.type : inferredTextures.leaves,
+    tint: normaliseTint(leaves.tint, normaliseTint(legacyMaterials.foliage)),
+    billboard: ['single', 'double'].includes(leaves.billboard) ? leaves.billboard : 'double',
+    angle: clamp(leaves.angle ?? 0, 0, 100),
+    count: Math.round(clamp(leaves.count ?? leafDefaults.count, 0, 100)),
+    start: clamp(leaves.start ?? leafDefaults.start, 0, 1),
+    size: clamp(leaves.size ?? leafDefaults.size, 0, 10),
+    sizeVariance: clamp(leaves.sizeVariance ?? leafDefaults.sizeVariance, 0, 1),
+    alphaTest: clamp(leaves.alphaTest ?? recipe.crown.alphaTest, 0, 1),
+    roundedNormals: leaves.roundedNormals !== false,
+  };
+  recipe.materials = {
+    ...legacyMaterials,
+    bark: recipe.bark.tint,
+    foliage: recipe.leaves.tint,
+    foliageTip: normaliseTint(legacyMaterials.foliageTip, recipe.leaves.tint),
+  };
+  if (recipe.architecture === 'eucalypt-adaptive') {
+    recipe.foliage = {
+      ...(recipe.foliage ?? {}),
+      sprayDroop: clamp(recipe.foliage?.sprayDroop ?? 0.45, 0, 1),
+    };
+  }
+  recipe.crown.alphaTest = clamp(recipe.leaves.alphaTest, 0.05, 0.8);
+  return attachExplicitControlKeys(recipe, explicitKeys);
 }
 
 function iterationRecipe(presetId, changes) {
@@ -973,18 +1493,25 @@ export const BUILT_IN_ITERATIONS = [
 ];
 
 export function recipeSummary(recipe) {
-  const crownBaseM = recipe.heightM * recipe.trunk.clearRatio;
+  const norfolkPine = ['norfolk-pine-whorled', 'young-norfolk-pine-whorled'].includes(recipe.architecture);
+  const eucalypt = ['eucalypt-adaptive', 'eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture);
+  const crownBaseM = norfolkPine || eucalypt
+    ? Math.max(recipe.heightM * 0.12, recipe.heightM - recipe.crown.heightM)
+    : recipe.heightM * recipe.trunk.clearRatio;
   const attachmentScatterM = recipe.branches.attachmentScatterM ?? 0;
+  const firstBranchM = eucalypt ? recipe.heightM * recipe.trunk.clearRatio : crownBaseM;
   return {
     trunks: recipe.trunk.count,
     heightM: recipe.heightM,
     crownWidthM: recipe.crown.widthM,
     crownDepthM: recipe.crown.depthM,
     crownBaseM: Number(crownBaseM.toFixed(2)),
-    firstBranchMinM: Number((crownBaseM - attachmentScatterM * 0.35).toFixed(2)),
-    firstBranchMaxM: Number((crownBaseM + attachmentScatterM * 0.55).toFixed(2)),
-    crownBasePercent: Math.round(recipe.trunk.clearRatio * 100),
-    primaryBranches: recipe.trunk.count * recipe.branches.primaryPerTrunk,
+    firstBranchMinM: Number((firstBranchM - attachmentScatterM * 0.35).toFixed(2)),
+    firstBranchMaxM: Number((firstBranchM + attachmentScatterM * 0.55).toFixed(2)),
+    crownBasePercent: Math.round(crownBaseM / recipe.heightM * 100),
+    primaryBranches: norfolkPine
+      ? recipe.branches.whorls * recipe.branches.primaryPerTrunk
+      : recipe.trunk.count * recipe.branches.primaryPerTrunk,
     lowerBranches: recipe.trunk.count * recipe.branches.lowerPerTrunk,
   };
 }

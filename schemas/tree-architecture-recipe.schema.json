@@ -22,7 +22,9 @@
         "count": { "type": "integer", "minimum": 1, "maximum": 6 },
         "spacingM": { "type": "number", "minimum": 0, "maximum": 8 },
         "baseRadiusM": { "type": "number", "minimum": 0.08, "maximum": 1.5 },
-        "lean": { "type": "number", "minimum": 0, "maximum": 0.45 },
+        "tipRadiusRatio": { "type": "number", "minimum": 0.05, "maximum": 0.32 },
+        "leaderPersistence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lean": { "type": "number", "minimum": -0.45, "maximum": 0.45 },
         "curve": { "type": "number", "minimum": 0, "maximum": 0.8 },
         "clearRatio": { "type": "number", "minimum": 0.05, "maximum": 0.82 },
         "codominantLeaders": { "type": "integer", "minimum": 1, "maximum": 8 }
@@ -38,7 +40,8 @@
         "reach": { "type": "number", "minimum": 0.25, "maximum": 1.5 },
         "rise": { "type": "number", "minimum": -0.2, "maximum": 0.6 },
         "droop": { "type": "number", "minimum": 0, "maximum": 0.5 },
-        "whorls": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "whorls": { "type": "integer", "minimum": 1, "maximum": 18 },
+        "branchRetention": { "type": "number", "minimum": 0.35, "maximum": 1 },
         "interiorSprays": { "type": "integer", "minimum": 0, "maximum": 2 },
         "attachmentScatterM": { "type": "number", "minimum": 0, "maximum": 6 },
         "weightSag": { "type": "number", "minimum": 0, "maximum": 0.45 },
@@ -54,6 +57,9 @@
         "widthM": { "type": "number", "minimum": 1, "maximum": 55 },
         "depthM": { "type": "number", "minimum": 1, "maximum": 50 },
         "heightM": { "type": "number", "minimum": 1, "maximum": 45 },
+        "shoulderPersistence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "combShootRise": { "type": "number", "minimum": 0.05, "maximum": 0.9 },
+        "sprayThicknessM": { "type": "number", "minimum": 0.04, "maximum": 0.3 },
         "offsetXM": { "type": "number", "minimum": -12, "maximum": 12 },
         "clusters": { "type": "integer", "minimum": 8, "maximum": 800 },
         "coverageScale": {
@@ -71,6 +77,45 @@
     "foliage": { "type": "object", "additionalProperties": true },
     "environment": { "type": "object", "additionalProperties": true },
     "roots": { "type": "object", "additionalProperties": true },
+    "bark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tint", "flatShading", "textured", "textureScale"],
+      "properties": {
+        "type": { "type": "string", "enum": ["birch", "oak", "pine", "willow"] },
+        "tint": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "flatShading": { "type": "boolean" },
+        "textured": { "type": "boolean" },
+        "roughBarkHeight": { "type": "number", "minimum": 0, "maximum": 1 },
+        "furrowStrength": { "type": "number", "minimum": 0, "maximum": 1 },
+        "textureScale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number", "minimum": 0.5, "maximum": 5 },
+            "y": { "type": "number", "minimum": 0.5, "maximum": 5 }
+          }
+        }
+      }
+    },
+    "leaves": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tint", "billboard", "angle", "count", "start", "size", "sizeVariance", "alphaTest", "roundedNormals"],
+      "properties": {
+        "type": { "type": "string", "enum": ["ash", "aspen", "oak", "pine"] },
+        "tint": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "billboard": { "type": "string", "enum": ["single", "double"] },
+        "angle": { "type": "number", "minimum": 0, "maximum": 100 },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "start": { "type": "number", "minimum": 0, "maximum": 1 },
+        "size": { "type": "number", "minimum": 0, "maximum": 10 },
+        "sizeVariance": { "type": "number", "minimum": 0, "maximum": 1 },
+        "alphaTest": { "type": "number", "minimum": 0, "maximum": 1 },
+        "roundedNormals": { "type": "boolean" }
+      }
+    },
     "materials": {
       "type": "object",
       "additionalProperties": true,

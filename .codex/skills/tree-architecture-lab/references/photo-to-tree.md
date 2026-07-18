@@ -51,23 +51,29 @@ Reject the extraction when the mask disconnects major limbs, includes substantia
 
 ## 4. Procedural reconstruction
 
-Run `npm run tree -- catalog --json` and choose the closest supported architectural form, not merely the closest colour.
+Run `npm run tree -- catalog --json`, choose the closest supported load-bearing architecture, then run `npm run tree -- show <preset-id> --json`. Treat `probe.activeControls` as the live control contract for that baseline. Schema-valid fields absent from that contract may be stored without changing this builder and must not be used in a recipe patch.
+
+Before naming a form, measure image-space ratios against total visible tree height: crown width, crown depth where supported, crown height, crown-base height, first-fork height, trunk-base diameter and crown-centre offset. Trace silhouette-defining trunks and major limbs as attachment-to-endpoint paths. These measurements are the target; words such as `broad`, `mature` or `open` are summaries.
 
 Tune in this order:
 
-1. total height and ground contact;
-2. trunk count, spacing, lean, curve and diameter;
-3. first-branch band and attachment scatter;
-4. primary branch count, reach, direction and weighted sag;
-5. terminal forks and interior sprays;
-6. crown width, depth, height, offset, asymmetry and profile;
-7. foliage-card scale, density, alpha cutoff and colour;
-8. deterministic seed for natural variation without losing the form.
+1. total height, crown width/depth/height ratios, crown base and ground contact;
+2. trunk count, spacing, lean, curve, diameter and crown transition;
+3. implemented attachment and first-fork controls;
+4. primary branch paths: count within the effective range, reach, direction, weighted sag and recovery;
+5. terminal forks and evidenced openings;
+6. branch-supported foliage placement and occupied-path coverage;
+7. leaf packet, bark, alpha and colour;
+8. deterministic seed only after the form is accepted, for controlled variation.
 
 Do not use foliage density to hide an incorrect scaffold. Do not force every terminal endpoint to one radius unless the evidence shows a ring crown.
+
+For every revision, keep the seed and front/side/top cameras fixed. Identify the earliest mismatching layer, change one related control group, and retain the revision only when that mismatch improves without breaking another view. See `docs/guided-tree-matching.md` for the normalized measurement packet, mismatch routing and River Red Gum worked example.
 
 ## 5. Iteration and handoff
 
 Save an iteration after a meaningful hypothesis, not after every slider movement. Notes should say what changed visually and why, for example: `Raised outer terminal pads to create the observed convex crown without filling the underside.`
 
 Capture front, side/oblique and top renders at stable cameras. Record triangle and draw-call counts. Export the recipe for editability and GLB only when a portable baked asset is required.
+
+A one-image `signature-view draft` is allowed for fast exploration when missing depth and authored values are labelled. It does not pass orbitable-tree or catalog acceptance.

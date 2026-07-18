@@ -94,6 +94,10 @@ function selectPreset(presetId, updateHistory = true) {
   byId('previewStructure').textContent = `${recipe.trunk.count} ${recipe.trunk.count === 1 ? 'trunk' : 'trunks'} · ${recipe.branches.whorls} whorls`;
   byId('previewEnvelope').textContent = `${recipe.crown.widthM.toFixed(1)} × ${recipe.crown.depthM.toFixed(1)} m crown`;
   byId('previewGeometry').textContent = `${currentBuild.triangles.toLocaleString()} tri · ${currentBuild.drawCalls} calls`;
+  const speciesParts = recipe.species.split('-');
+  byId('heroSpecies').textContent = speciesParts
+    .map((part, index) => index === 0 ? `${part[0].toUpperCase()}${part.slice(1)}` : part)
+    .join(' ');
   byId('heroEdit').href = `/architecture.html?preset=${encodeURIComponent(presetId)}`;
   const tags = byId('previewTags');
   tags.replaceChildren(...metadata.tags.map((tag) => Object.assign(document.createElement('span'), { textContent: tag })));
@@ -150,8 +154,10 @@ function createPresetCard(metadata) {
   badge.textContent = categoryLabel(metadata.category);
   media.append(badge);
   const qualityBadge = document.createElement('span');
-  qualityBadge.className = `preset-quality-badge ${ACCEPTED_PRESETS.has(metadata.id) ? 'accepted' : 'experimental'}`;
-  qualityBadge.textContent = ACCEPTED_PRESETS.has(metadata.id) ? 'Accepted' : 'Experimental';
+  const accepted = ACCEPTED_PRESETS.has(metadata.id);
+  const signatureDraft = metadata.reviewState === 'signature-draft';
+  qualityBadge.className = `preset-quality-badge ${accepted ? 'accepted' : 'experimental'}`;
+  qualityBadge.textContent = accepted ? 'Accepted' : (signatureDraft ? 'Signature draft' : 'Experimental');
   media.append(qualityBadge);
 
   const body = document.createElement('div');

@@ -43,6 +43,7 @@ function probeRecipe(inputRecipe) {
     retainedTerminalPaths: build.foliageAnchors?.length ?? 0,
     sprayCount: null,
   };
+  const structure = build.structureStats ?? userData.structureStats ?? null;
   const meshes = build.group.children.filter((object) => object.geometry).map((object) => {
     const geometry = object.geometry;
     const count = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
@@ -60,6 +61,7 @@ function probeRecipe(inputRecipe) {
     drawCalls: build.drawCalls,
     meshes,
     activeControls,
+    structure,
     foliage,
     warnings: [
       ...(build.triangles > 150000 ? [`Hero-cost asset: ${build.triangles.toLocaleString()} triangles; author a lower LOD before broad placement.`] : []),
@@ -99,7 +101,9 @@ function presetRecord(metadata) {
     architecture: recipe.architecture,
     description: metadata.description,
     tags: metadata.tags,
-    supported: !buildError,
+    buildable: !buildError,
+    supported: !buildError && metadata.reviewState !== 'signature-draft',
+    acceptance: metadata.reviewState ?? 'experimental',
     buildError,
     summary,
     probe,

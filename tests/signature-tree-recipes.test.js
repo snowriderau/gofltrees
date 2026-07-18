@@ -73,8 +73,8 @@ test('Stone Pine presets support Node-based CLI geometry probes', () => {
 
 test('evidence-led broadleaf presets retain their implemented architecture families', () => {
   const expected = new Map([
-    ['river-red-gum-mature-fairway', 'eucalypt-sympodial'],
-    ['spotted-gum-mature-course', 'eucalypt-irregular-ascending'],
+    ['river-red-gum-mature-fairway', 'eucalypt-adaptive'],
+    ['spotted-gum-mature-course', 'eucalypt-adaptive'],
     ['smooth-barked-apple-open-grown', 'broadleaf-sympodial'],
     ['moreton-bay-fig-mature-course', 'banyan-sympodial'],
     ['diablo-h18-mature-valley-oak', 'oak-open-grown-arching'],
@@ -113,5 +113,19 @@ test('every published catalog entry resolves to an editable preset', () => {
     assert.ok(entry.category);
     assert.ok(entry.description);
     assert.ok(entry.tags.length > 0);
+  }
+});
+
+test('Norfolk Pine library drafts report authored tier counts and remain visibly unaccepted', () => {
+  const young = recipeSummary(SIGNATURE_PRESETS['young-norfolk-pine-upright']);
+  const mature = recipeSummary(SIGNATURE_PRESETS['norfolk-pine-mature-open-tiers']);
+  assert.equal(young.primaryBranches, 70);
+  assert.equal(mature.primaryBranches, 96);
+  assert.equal(young.crownBasePercent, 21);
+  assert.equal(mature.crownBasePercent, 16);
+  for (const id of ['young-norfolk-pine-upright', 'norfolk-pine-mature-open-tiers']) {
+    const entry = TREE_PRESET_CATALOG.find((candidate) => candidate.id === id);
+    assert.equal(entry.reviewState, 'signature-draft');
+    assert.equal(entry.category, 'signature-draft');
   }
 });

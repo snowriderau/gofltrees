@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Parametric multi-trunk and crown architecture builder for premium golf-course trees." />
     <title>Tree Architecture Studio</title>
+    <style>
+      .control-help,
+      .control-use-note {
+        display: block;
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.62rem;
+        font-weight: 500;
+        line-height: 1.35;
+      }
+      .control-use-note { color: var(--gold); }
+      .control-help[hidden],
+      .control-use-note[hidden] { display: none; }
+    </style>
   </head>
   <body>
     <nav class="site-nav" aria-label="Primary navigation">
@@ -56,21 +70,30 @@
               <label>Spacing (m)<input id="trunkSpacing" type="number" min="0" max="8" step="0.1" /></label>
               <label>Base radius (m)<input id="baseRadius" type="number" min="0.08" max="1.5" step="0.02" /></label>
             </div>
-            <label>Clear trunk / branch start <output id="clearRatioOut"></output>
+            <label><span id="clearRatioLabel">Clear trunk / branch start</span> <output id="clearRatioOut"></output>
               <input id="clearRatio" type="range" min="5" max="78" step="1" />
+              <small id="clearRatioHelp" class="control-help">Sets the clear-trunk datum used by the selected family.</small>
             </label>
             <div class="inline-fields">
-              <label>Lean<input id="trunkLean" type="number" min="0" max="0.45" step="0.01" /></label>
+              <label>Lean<input id="trunkLean" type="number" min="-0.45" max="0.45" step="0.01" /></label>
               <label>Curve<input id="trunkCurve" type="number" min="0" max="0.8" step="0.01" /></label>
             </div>
+            <label>Upper trunk thickness <output id="trunkTipRadiusOut"></output>
+              <input id="trunkTipRadius" type="range" min="5" max="32" step="1" />
+              <small class="control-help">Sets upper-shaft radius as a percentage of the base radius.</small>
+            </label>
+            <label>Trunk continues through crown <output id="leaderPersistenceOut"></output>
+              <input id="leaderPersistence" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Controls how strongly one trunk axis remains dominant above the first major fork.</small>
+            </label>
           </div>
 
           <div class="control-group">
             <div class="section-heading"><span>03</span><h2>Branch scaffold</h2></div>
             <div class="inline-fields three-fields">
-              <label>Primary / trunk<input id="primaryBranches" type="number" min="2" max="18" step="1" /></label>
+              <label><span id="primaryBranchesLabel">Primary / trunk</span><input id="primaryBranches" type="number" min="2" max="18" step="1" /></label>
               <label>Lower / trunk<input id="lowerBranches" type="number" min="0" max="6" step="1" /></label>
-              <label>Interior tips / branch<input id="interiorSprays" type="number" min="0" max="2" step="1" /></label>
+              <label><span id="interiorSpraysLabel">Interior tips / branch</span><input id="interiorSprays" type="number" min="0" max="2" step="1" /></label>
             </div>
             <div class="inline-fields three-fields">
               <label>Reach<input id="branchReach" type="number" min="0.25" max="1.5" step="0.05" /></label>
@@ -78,7 +101,7 @@
               <label>Droop<input id="branchDroop" type="number" min="0" max="0.5" step="0.02" /></label>
             </div>
             <div class="inline-fields three-fields">
-              <label>Whorls<input id="branchWhorls" type="number" min="1" max="5" step="1" /></label>
+              <label><span id="branchWhorlsLabel">Whorls</span><input id="branchWhorls" type="number" min="1" max="5" step="1" /></label>
               <label>Tip fork<input id="forkSpread" type="number" min="0.08" max="0.65" step="0.02" /></label>
               <label>Outward bias<input id="outwardBias" type="number" min="0" max="0.9" step="0.05" /></label>
             </div>
@@ -86,6 +109,10 @@
               <label>Attachment scatter (m)<input id="attachmentScatter" type="number" min="0" max="6" step="0.1" /></label>
               <label>Weighted sag<input id="weightSag" type="number" min="0" max="0.45" step="0.01" /></label>
             </div>
+            <label>Surviving branch sectors <output id="branchRetentionOut"></output>
+              <input id="branchRetention" type="range" min="45" max="100" step="1" />
+              <small class="control-help">Removes individual mature branch sectors while retaining the underlying tier cadence.</small>
+            </label>
           </div>
 
           <div class="control-group">
@@ -103,18 +130,28 @@
               <input id="coverageScale" type="range" min="35" max="250" step="5" />
             </label>
             <p class="field-note">Retains foliage-bearing terminals and distributes sprays along outer limbs; leaf size stays separate.</p>
+            <label>Upper shoulder persistence <output id="shoulderPersistenceOut"></output>
+              <input id="shoulderPersistence" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Keeps mature upper tiers broad instead of forcing every crown into a young cone.</small>
+            </label>
+            <div class="inline-fields">
+              <label>Foliage shoot rise<input id="combShootRise" type="number" min="0.05" max="0.9" step="0.01" /></label>
+              <label>Spray thickness (m)<input id="sprayThickness" type="number" min="0.04" max="0.3" step="0.01" /></label>
+            </div>
             <div class="inline-fields">
               <label>Foliage detail / spray<input id="needleDensity" type="number" min="120" max="1200" step="10" /></label>
               <label>Alpha cutoff<input id="alphaTest" type="number" min="0.05" max="0.8" step="0.01" /></label>
             </div>
             <label>Leader terminal copies<input id="leaderPadCopies" type="number" min="1" max="6" step="1" /></label>
-            <label>Dome arc strength <output id="domeStrengthOut"></output>
+            <label><span id="domeStrengthLabel">Dome arc strength</span><output id="domeStrengthOut"></output>
               <input id="domeStrength" type="range" min="0" max="100" step="1" />
+              <small id="domeStrengthHelp" class="control-help"></small>
             </label>
-            <label>Dome edge height <output id="domeEdgeRatioOut"></output>
+            <label><span id="domeEdgeRatioLabel">Dome edge height</span><output id="domeEdgeRatioOut"></output>
               <input id="domeEdgeRatio" type="range" min="18" max="72" step="1" />
+              <small id="domeEdgeRatioHelp" class="control-help"></small>
             </label>
-            <label>Spray reach / size (m)
+            <label><span id="clusterScaleLabel">Spray reach / size (m)</span>
               <input id="clusterScale" type="range" min="50" max="300" step="5" />
             </label>
             <label>Flat umbrella underside <output id="flatnessOut"></output>
@@ -126,13 +163,84 @@
             <label>Crown cohesion <output id="cohesionOut"></output>
               <input id="cohesion" type="range" min="0" max="100" step="1" />
             </label>
-            <label>Connected crown core <output id="coreFillOut"></output>
+            <label><span id="coreFillLabel">Connected crown core</span><output id="coreFillOut"></output>
               <input id="coreFill" type="range" min="0" max="100" step="1" />
+              <small id="coreFillHelp" class="control-help"></small>
             </label>
           </div>
 
           <div class="control-group">
-            <div class="section-heading"><span>05</span><h2>Family mechanics</h2></div>
+            <div class="section-heading"><span>05</span><h2>Bark</h2></div>
+            <div class="inline-fields">
+              <label>Type
+                <select id="barkType">
+                  <option value="birch">Birch</option>
+                  <option value="oak">Oak</option>
+                  <option value="pine">Pine</option>
+                  <option value="willow">Willow</option>
+                </select>
+              </label>
+              <label>Tint<input id="barkTint" type="color" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Flat Shading<input id="barkFlatShading" type="checkbox" /></label>
+              <label>Textured<input id="barkTextured" type="checkbox" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Texture Scale X<input id="barkTextureScaleX" type="number" min="0.5" max="5" step="0.1" /></label>
+              <label>Texture Scale Y<input id="barkTextureScaleY" type="number" min="0.5" max="5" step="0.1" /></label>
+            </div>
+            <label>Rough bark height <output id="roughBarkHeightOut"></output>
+              <input id="roughBarkHeight" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Sets how far persistent rough bark climbs from the ground into the trunk.</small>
+            </label>
+            <label>Furrow strength <output id="furrowStrengthOut"></output>
+              <input id="furrowStrength" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Deepens and darkens the persistent bark zone without changing the crown.</small>
+            </label>
+          </div>
+
+          <div class="control-group">
+            <div class="section-heading"><span>06</span><h2>Leaves</h2></div>
+            <div class="inline-fields">
+              <label>Type
+                <select id="leafType">
+                  <option value="ash">Ash</option>
+                  <option value="aspen">Aspen</option>
+                  <option value="oak">Oak</option>
+                  <option value="pine">Pine</option>
+                </select>
+              </label>
+              <label>Tint<input id="leafTint" type="color" /></label>
+              <label>Growing-tip tint<input id="leafTipTint" type="color" /></label>
+            </div>
+            <label>Billboard
+              <select id="leafBillboard">
+                <option value="single">Single</option>
+                <option value="double">Double</option>
+              </select>
+            </label>
+            <div class="inline-fields three-fields">
+              <label>Angle<input id="leafAngle" type="number" min="0" max="100" step="1" /></label>
+              <label>Count<input id="leafCount" type="number" min="0" max="100" step="1" /></label>
+              <label>Start<input id="leafStart" type="number" min="0" max="1" step="0.01" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Size<input id="leafSize" type="number" min="0" max="10" step="0.1" /></label>
+              <label>Size Variance<input id="leafSizeVariance" type="number" min="0" max="1" step="0.01" /></label>
+            </div>
+            <div class="inline-fields">
+              <label>Alpha Test<input id="leafAlphaTest" type="number" min="0" max="1" step="0.01" /></label>
+              <label>Rounded Normals<input id="leafRoundedNormals" type="checkbox" /></label>
+            </div>
+            <label>Foliage hang <output id="sprayDroopOut"></output>
+              <input id="sprayDroop" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Tilts supported outer sprays and lanceolate leaves downward.</small>
+            </label>
+          </div>
+
+          <div class="control-group">
+            <div class="section-heading"><span>07</span><h2>Family mechanics</h2></div>
             <p id="capabilityNote" class="field-note">Controls are enabled only when the selected architecture consumes them.</p>
             <div class="inline-fields three-fields">
               <label>Leaders<input id="leaderCount" type="number" min="1" max="8" step="1" /></label>
@@ -148,6 +256,14 @@
           </div>
 
           <div class="actions sticky-actions">
+            <label class="export-profile-control">
+              Preview and export geometry
+              <select id="exportProfile">
+                <option value="detailed">Detailed source</option>
+                <option value="course-lod1">Course LOD1 · distant</option>
+              </select>
+              <small id="exportProfileNote">Full editable geometry.</small>
+            </label>
             <button id="exportGlb" class="primary" type="button">Export GLB</button>
             <button id="exportRecipe" type="button">Export recipe</button>
           </div>
@@ -175,7 +291,7 @@
         </section>
 
         <aside class="evidence architecture-evidence">
-          <div class="section-heading"><span>05</span><h2>Structural readout</h2></div>
+          <div class="section-heading"><span>08</span><h2>Structural readout</h2></div>
           <dl>
             <div><dt>Tree height</dt><dd id="metricHeight">—</dd></div>
             <div><dt>Crown envelope</dt><dd id="metricCrown">—</dd></div>
@@ -197,7 +313,7 @@
             <p>Keep reusable bark, branch, foliage and LOD modules in the shared library. Store each landmark as a small parameter recipe plus authored orientation.</p>
           </div>
           <div class="iteration-panel">
-            <div class="section-heading"><span>06</span><h2>Build iterations</h2></div>
+            <div class="section-heading"><span>09</span><h2>Build iterations</h2></div>
             <label>
               What changed?
               <input id="iterationNote" type="text" placeholder="e.g. crown starts higher" />

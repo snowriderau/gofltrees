@@ -22,7 +22,23 @@
 .architecture-evidence { padding: 22px; background: var(--panel); border-left: 1px solid var(--line); }
 .three-fields { grid-template-columns: 1fr 1fr 1fr; }
 .field-note { min-height: 2.8em; margin: 10px 0 0; color: var(--muted); font-size: 0.69rem; line-height: 1.45; }
-.sticky-actions { position: sticky; bottom: 0; padding-top: 12px; background: linear-gradient(transparent, var(--panel) 24%); }
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.export-profile-control { grid-column: 1 / -1; margin: 0; }
+.export-profile-control small {
+  display: block;
+  min-height: 1.35em;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.61rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
 
 .quick-foliage-control {
   position: absolute;

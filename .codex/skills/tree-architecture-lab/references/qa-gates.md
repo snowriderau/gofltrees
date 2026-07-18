@@ -9,10 +9,11 @@
 
 ## Structure gate
 
-- Ground contact and total height are plausible.
-- Trunk count, separation, taper, lean and curve match the target.
-- First branches occupy a natural band rather than an unexplained ruler line.
-- Major limbs lift, sag, fork and recover with plausible load behavior.
+- Ground stem count is exact; total height and crown dimensions fall within recorded evidence uncertainty, normally 5–10%.
+- Trunk separation, taper, lean and curve match normalized image landmarks.
+- Crown base and first fork are within `0.05 × tree height` of the target.
+- Silhouette-defining limb attachments and endpoints occupy the correct quadrant and are normally within `0.08 × tree height` of traced targets.
+- Major limbs lift, sag, fork and recover along the evidenced path rather than one average angle.
 - Foliage originates at supported endpoints for the architecture family.
 
 ## Three-view gate
@@ -21,6 +22,13 @@
 - Side/oblique view has defensible depth and no card-wall failure.
 - Top view matches crown width/depth, mass distribution and meaningful voids.
 - One view is not improved by breaking another.
+
+## Draft and candidate gate
+
+- A one-image `signature-view draft` may use authored depth and remain fully editable.
+- An `orbitable candidate` requires side/oblique and top evidence or explicit unresolved limitations.
+- A defining observation with no active implemented control keeps the candidate unaccepted.
+- JSON validation, compilation, resemblance and a front-only match are not acceptance.
 
 ## Runtime gate
 
