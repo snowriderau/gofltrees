@@ -182,7 +182,7 @@ export function buildProceduralSignatureTree(inputRecipe) {
   const recipe = normaliseRecipe(inputRecipe);
   if (recipe.architecture === 'norfolk-pine-whorled') return buildNorfolkPineTree(recipe);
   if (recipe.architecture === 'cottonwood-decurrent-tiered') return buildCottonwoodTree(recipe);
-  if (['eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture)) {
+  if (recipe.architecture === 'eucalypt-adaptive') {
     return buildEucalyptTree(recipe);
   }
   if (supportsOakRecipe(recipe)) return buildOakTree(recipe);

@@ -82,6 +82,10 @@
               <input id="trunkTipRadius" type="range" min="5" max="32" step="1" />
               <small class="control-help">Sets upper-shaft radius as a percentage of the base radius.</small>
             </label>
+            <label>Trunk continues through crown <output id="leaderPersistenceOut"></output>
+              <input id="leaderPersistence" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Controls how strongly one trunk axis remains dominant above the first major fork.</small>
+            </label>
           </div>
 
           <div class="control-group">
@@ -147,7 +151,7 @@
               <input id="domeEdgeRatio" type="range" min="18" max="72" step="1" />
               <small id="domeEdgeRatioHelp" class="control-help"></small>
             </label>
-            <label>Spray reach / size (m)
+            <label><span id="clusterScaleLabel">Spray reach / size (m)</span>
               <input id="clusterScale" type="range" min="50" max="300" step="5" />
             </label>
             <label>Flat umbrella underside <output id="flatnessOut"></output>
@@ -186,6 +190,14 @@
               <label>Texture Scale X<input id="barkTextureScaleX" type="number" min="0.5" max="5" step="0.1" /></label>
               <label>Texture Scale Y<input id="barkTextureScaleY" type="number" min="0.5" max="5" step="0.1" /></label>
             </div>
+            <label>Rough bark height <output id="roughBarkHeightOut"></output>
+              <input id="roughBarkHeight" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Sets how far persistent rough bark climbs from the ground into the trunk.</small>
+            </label>
+            <label>Furrow strength <output id="furrowStrengthOut"></output>
+              <input id="furrowStrength" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Deepens and darkens the persistent bark zone without changing the crown.</small>
+            </label>
           </div>
 
           <div class="control-group">
@@ -221,6 +233,10 @@
               <label>Alpha Test<input id="leafAlphaTest" type="number" min="0" max="1" step="0.01" /></label>
               <label>Rounded Normals<input id="leafRoundedNormals" type="checkbox" /></label>
             </div>
+            <label>Foliage hang <output id="sprayDroopOut"></output>
+              <input id="sprayDroop" type="range" min="0" max="100" step="1" />
+              <small class="control-help">Tilts supported outer sprays and lanceolate leaves downward.</small>
+            </label>
           </div>
 
           <div class="control-group">

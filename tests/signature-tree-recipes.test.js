@@ -73,8 +73,8 @@ test('Stone Pine presets support Node-based CLI geometry probes', () => {
 
 test('evidence-led broadleaf presets retain their implemented architecture families', () => {
   const expected = new Map([
-    ['river-red-gum-mature-fairway', 'eucalypt-sympodial'],
-    ['spotted-gum-mature-course', 'eucalypt-irregular-ascending'],
+    ['river-red-gum-mature-fairway', 'eucalypt-adaptive'],
+    ['spotted-gum-mature-course', 'eucalypt-adaptive'],
     ['smooth-barked-apple-open-grown', 'broadleaf-sympodial'],
     ['moreton-bay-fig-mature-course', 'banyan-sympodial'],
     ['diablo-h18-mature-valley-oak', 'oak-open-grown-arching'],

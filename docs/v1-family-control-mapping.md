@@ -10,54 +10,36 @@ npm run tree -- show <preset-id> --json
 
 Patch structural geometry only through `probe.activeControls`. `probe.structure` reports generated structural facts when a family publishes them. After editing a recipe file, use `validate` and inspect its returned probe.
 
-## River Red Gum: verified mapping
+## Adaptive Eucalyptus: verified mapping
 
-Builder family: `river` eucalypt, architecture `eucalypt-sympodial`.
+Builder `eucalypt-adaptive-family-v2`, architecture `eucalypt-adaptive`. River Red Gum, Spotted Gum and the image-led Blackbutt/young-gum drafts all use this one builder. Species strings do not select a hidden profile.
 
 | Visible observation | Live recipe path | What the current builder does |
 |---|---|---|
-| Total tree height | `heightM` | Scales vertical targets and the bole; verify generated height in renders. |
-| Crown front width | `crown.widthM` | Sets scaffold endpoint spread before reach multiplication. |
-| Crown side depth | `crown.depthM` | Sets front/back scaffold endpoint spread. Do not infer it from one front image. |
-| Crown vertical span/base | `crown.heightM` | Crown bottom is `heightM - crown.heightM`; set this directly from the measured crown-base ratio. |
-| Crown horizontal displacement | `crown.offsetXM` | Shifts authored leader and scaffold targets left/right. |
-| Trunk weight | `trunk.baseRadiusM` | Sets bole, leader and scaffold radii. Map it from base-diameter/tree-height ratio. |
-| Trunk lean | `trunk.lean` | Adds deterministic lateral displacement to the bole top. |
-| Trunk curvature | `trunk.curve` | Bends the bole control point; it does not add independent trunks. |
-| First structural fork | `trunk.clearRatio` | A bounded proxy, not a literal crown-base ratio. River fork height is `heightM × (0.265 + clearRatio × 0.12)`. Read the generated result from `probe.structure.firstForkHeightM`. |
-| Number of major scaffolds | `branches.primaryPerTrunk` | Quantized to `clamp(round(value × 0.62), 5, 7)`: inputs 2–8 produce 5, 9–10 produce 6, and 11–18 produce 7. |
-| Overall limb reach | `branches.reach` | Multiplies major endpoint spread and secondary length. |
-| Rising direction | `branches.rise` | Raises the inner control point of major loaded spans. |
-| Downward load | `branches.droop`, `branches.weightSag` | Increase downward loading; match the full traced path, not one average angle. |
-| Fork openness | `branches.forkSpread` | Separates child directions inside recursive forks. |
-| Continued versus divided axis | `branches.continuationBias` | Biases child direction toward the parent tangent. |
-| Recovered outer tip | `branches.tipRecovery` | Pulls the outer tangent upward after sag. |
-| Plan-view irregularity | `branches.torsion` | Rotates path controls in plan; confirm in front, side and top. |
-| Visible hierarchy | `branches.hierarchyDepth` / `branches.branchOrders` | Rounded and clamped to 2–4 generated orders. |
-| Occupied branch paths | `crown.coverageScale` | Allocates more foliage on generated support paths without resizing leaves. |
-| Leaf packet | explicit `leaves.angle/count/start/size/sizeVariance` | Applied only when authored explicitly; otherwise family defaults remain in force. |
-| Leaf material | `leaves.type/tint/billboard/alphaTest/roundedNormals` | Changes texture/material behavior, not crown structure. |
-| Bark shading | `bark.flatShading` | Changes surface shading. Eucalypt bark colour is vertex-authored and its geometry has no UVs. |
+| Total height | `heightM` | Sets the bole and crown height target. |
+| Crown envelope | `crown.widthM`, `crown.depthM`, `crown.heightM`, `crown.offsetXM` | Sets the three-dimensional target envelope; never infer depth from one front image. |
+| First load-bearing fork | `trunk.clearRatio` | Literal height ratio: generated fork height is `heightM × clearRatio`. |
+| Persistent central axis versus divided crown | `trunk.leaderPersistence` | Changes leader dominance and how far codominant axes spread. |
+| Number of rising crown axes | `trunk.codominantLeaders` | Generates one to five deterministic leader axes from the first fork. |
+| Potential major scaffolds | `branches.primaryPerTrunk` | Rounded and clamped to 4–14 potential events; `branchRetention` decides which survive. |
+| Retained versus open crown | `branches.branchRetention` | Retains major and secondary bearer events without changing leaf size. |
+| Low survivor limbs | `branches.lowerPerTrunk` | Generates the exact authored number of low retained limbs, clamped to 0–6. |
+| Irregular attachment band | `branches.attachmentScatterM` | Jitters scaffold attachments vertically. |
+| Reach and direction | `branches.reach`, `branches.rise`, `branches.droop` | Separately control lateral reach, upward direction and downward direction. |
+| Loaded limbs | `branches.weightSag`, `branches.tipRecovery` | Shape sag and recovered outer tips on generated paths. |
+| Recursive crown | `branches.forkSpread`, `branches.continuationBias`, `branches.hierarchyDepth` | Control division angle, continued axes and two to four visible branch orders. |
+| Upper shoulder | `crown.shoulderPersistence` | Blends a tapered young crown toward a broad mature shoulder and shifts low mature foliage outward. |
+| Plan irregularity | `crown.asymmetry`, `branches.torsion` | Change directional reach and curve torsion; verify in front, side and top. |
+| Occupied support paths | `crown.coverageScale` | Adds occupied carrier positions and terminal sprays; leaf size is unchanged. |
+| Foliage packet spread | `crown.clusterScaleM` | Lengthens real terminal carrier twigs and their attached foliage twigs; it does not resize leaves. |
+| Foliage hang | `foliage.sprayDroop` | Lowers carrier tips and leaf axes. |
+| Explicit leaf geometry | `leaves.count/start/size/sizeVariance/angle` | Controls attached lanceolate leaves on each supported foliage unit. |
+| Leaf shading | `leaves.tint/billboard/roundedNormals`, `materials.foliageTip` | Controls colour, sidedness and normals. `leaves.type` and `leaves.alphaTest` are intentionally disabled because this family does not use an alpha texture. |
+| Bark stocking | `bark.roughBarkHeight`, `bark.furrowStrength`, `bark.tint`, `bark.flatShading` | Controls the rough lower-bark height, furrow contrast/roughness and upper smooth-bark patches. |
 
-### River controls that must not be used as corrections
+The shared family currently supports one rooted source stem. `trunk.count`, `trunk.spacingM`, whorls, dome controls, generic crown cohesion/core fill and environment wind are not Eucalyptus controls and remain disabled in the studio.
 
-The current River builder does not consume `trunk.count`, `trunk.spacingM`, `branches.lowerPerTrunk`, `branches.whorls`, `branches.interiorSprays`, `branches.attachmentScatterM`, `branches.outwardBias`, `crown.clusters`, `crown.clusterScaleM`, `crown.needleDensity`, `crown.domeStrength`, `crown.domeEdgeRatio`, `crown.flatness`, `crown.asymmetry`, `crown.cohesion`, `crown.coreFill`, `trunk.codominantLeaders`, `branches.lowerScaffoldFraction` or `environment.windStrength`.
-
-Those fields may remain in a normalized recipe for cross-family schema compatibility. They are not evidence of an implemented River Red Gum feature.
-
-The current builder also cannot represent multiple River Red Gum ground stems, independent traced scaffold attachment coordinates, or explicitly authored crown voids. If any is silhouette-defining, record it as `unmapped` and do not accept the result.
-
-### Proven order from the better saved Red Gum
-
-The stronger human iteration succeeded by changing the governing layers in this order:
-
-1. raise total height;
-2. reduce crown width, depth and height relative to the tree;
-3. raise the visible structural transition;
-4. extend and open the supported scaffolds;
-5. enlarge the leaf packet only after the crown reads correctly.
-
-Its runtime cost was essentially unchanged. The improvement came from proportion and topology, not additional triangles.
+Author in this order: height and envelope; first fork and leader outcome; retained major scaffolds; reach/rise/load; shoulder and asymmetry; occupied paths; foliage packet and leaf detail; bark. Do not use foliage to conceal incorrect topology.
 
 ## Other families
 
