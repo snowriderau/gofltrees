@@ -738,15 +738,31 @@ export function buildEucalyptTree(recipe) {
     'branches.primaryPerTrunk', 'branches.reach', 'branches.rise', 'branches.droop',
     'branches.weightSag', 'branches.forkSpread', 'branches.continuationBias',
     'branches.tipRecovery', 'branches.torsion', 'branches.hierarchyDepth', 'branches.branchOrders',
-    'crown.widthM', 'crown.depthM', 'crown.coverageScale',
-    ...ezTreeTextureControlPaths(recipe),
+    'crown.widthM', 'crown.depthM', 'crown.heightM', 'crown.coverageScale',
+    'leaves.angle', 'leaves.count', 'leaves.start', 'leaves.size', 'leaves.sizeVariance',
+    ...ezTreeTextureControlPaths(recipe).filter((path) => (
+      !path.startsWith('bark.') || path === 'bark.flatShading'
+    )),
   ];
   activeControls.push('trunk.clearRatio');
   if (family === 'river') activeControls.push('crown.offsetXM');
+  const effectivePrimaryScaffolds = THREE.MathUtils.clamp(
+    Math.round(recipe.branches.primaryPerTrunk * (family === 'river' ? 0.62 : 0.52)),
+    5,
+    7,
+  );
+  const structureStats = {
+    groundStemCount: 1,
+    firstForkHeightM: Number(bole.forkHeight.toFixed(2)),
+    firstForkHeightRatio: Number((bole.forkHeight / recipe.heightM).toFixed(3)),
+    authoredCrownBaseM: Number((recipe.heightM - recipe.crown.heightM).toFixed(2)),
+    effectivePrimaryScaffolds,
+  };
   group.userData = {
     treeArchitecture: recipe,
     eucalyptFamily: family,
     foliageCoverage: foliageStats,
+    structureStats,
     activeControls,
   };
 
@@ -769,6 +785,7 @@ export function buildEucalyptTree(recipe) {
     trunkTops,
     foliageAnchors,
     foliageStats,
+    structureStats,
     activeControls,
   };
 }

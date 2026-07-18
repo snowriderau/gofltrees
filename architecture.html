@@ -70,8 +70,9 @@
               <label>Spacing (m)<input id="trunkSpacing" type="number" min="0" max="8" step="0.1" /></label>
               <label>Base radius (m)<input id="baseRadius" type="number" min="0.08" max="1.5" step="0.02" /></label>
             </div>
-            <label>Clear trunk / branch start <output id="clearRatioOut"></output>
+            <label><span id="clearRatioLabel">Clear trunk / branch start</span> <output id="clearRatioOut"></output>
               <input id="clearRatio" type="range" min="5" max="78" step="1" />
+              <small id="clearRatioHelp" class="control-help">Sets the clear-trunk datum used by the selected family.</small>
             </label>
             <div class="inline-fields">
               <label>Lean<input id="trunkLean" type="number" min="0" max="0.45" step="0.01" /></label>

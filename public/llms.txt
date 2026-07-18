@@ -10,6 +10,9 @@ Standalone Three.js tool for image-led procedural tree authoring.
 - Validate and normalise: `npm run tree -- validate <recipe.json> --json`
 - Create an evidence job: `npm run tree -- job <preset-id> --json`
 - JSON Schema: `/schemas/tree-architecture-recipe.schema.json` in the repository
+- Image-to-recipe method: `/docs/guided-tree-matching.md`
+- Local Qwen workflow: `/docs/qwen-visual-brief.md`
+- Verified V1 control semantics: `/docs/v1-family-control-mapping.md`
 
 ## Browser surfaces
 
@@ -19,4 +22,4 @@ Standalone Three.js tool for image-led procedural tree authoring.
 
 ## Agent rules
 
-Use at least three independent reference images for a new species/form baseline. Record the source URL and licence status. Google Images is discovery only; do not bundle an image without explicit reuse rights. Validate recipes before rendering. Review front, side and top views. Never claim support for an architecture family that the generator does not implement.
+Use at least three independent reference images for a new species/form baseline. Record the source URL and licence status. Google Images is discovery only; do not bundle an image without explicit reuse rights. Normalize visible ratios and trace silhouette-defining axes before selecting controls. Run `show` and patch only `probe.activeControls`. Keep seed and cameras fixed, correct structure before foliage, validate, then review front, side and top. Never claim support for an architecture family that the generator does not implement.

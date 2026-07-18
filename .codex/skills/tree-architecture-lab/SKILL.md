@@ -13,8 +13,9 @@ Run these before editing:
 
 ```bash
 npm run tree -- catalog --json
-npm test
 ```
+
+After selecting a baseline, run `npm run tree -- show <preset-id> --json`. Its probe is the live family contract; do not infer implemented behavior from the shared schema.
 
 Use the browser surfaces:
 
@@ -22,7 +23,7 @@ Use the browser surfaces:
 - `/architecture.html?preset=<id>` for procedural editing and iteration history.
 - `/image-lab.html` for photo-derived 2.5D extraction.
 
-Read [references/photo-to-tree.md](references/photo-to-tree.md) for any image-led job. Read [references/recipe-schema.md](references/recipe-schema.md) before editing recipe fields. Read [references/qa-gates.md](references/qa-gates.md) before accepting or publishing a baseline.
+Read [references/photo-to-tree.md](references/photo-to-tree.md) for any image-led job. Read [references/recipe-schema.md](references/recipe-schema.md) before editing recipe fields. Read [references/qa-gates.md](references/qa-gates.md) before accepting or publishing a baseline. Use [`docs/guided-tree-matching.md`](../../../docs/guided-tree-matching.md) as the canonical measurement-to-render loop, [`docs/qwen-visual-brief.md`](../../../docs/qwen-visual-brief.md) for a local vision model, and [`docs/v1-family-control-mapping.md`](../../../docs/v1-family-control-mapping.md) only for family semantics verified against the current renderer.
 
 ## Choose the workflow
 
@@ -38,30 +39,35 @@ Use both when a photograph supplies measurements and silhouette targets for a pr
 2. Prefer golf-course specimens. Use botanical gardens, arboreta and authoritative flora sources to confirm traits.
 3. Record direct source pages, access date and licence status. Treat Google Images as discovery only.
 4. Separate species confidence from visible architecture. Mark ambiguous identification explicitly.
-5. Extract dimensions, trunk habit, first-branch band, attachment pattern, limb curvature, crown width/depth/height, foliage placement, bark and course role.
+5. Normalize visible dimensions by total tree height. Record crown and fork ratios, trace silhouette-defining axes as ordered image paths, locate the largest openings, and state occluded or unsupported structure.
 6. Decide whether an existing architecture family can represent the evidence. Never relabel a Stone Pine recipe as an Eucalyptus approximation.
 
 Use `.codex/agents/tree-reference-researcher.md` for parallel research packages.
 
 ## Author a procedural recipe
 
-1. Create a non-overwriting copy:
+1. Inspect the candidate baseline and its implemented paths:
+
+   ```bash
+   npm run tree -- show <preset-id> --json
+   ```
+
+2. Create a non-overwriting copy:
 
    ```bash
    npm run tree -- new <preset-id> <output.recipe.json> --json
    ```
 
-2. Change layers in this order: dimensions, trunks, attachment band, primary scaffold, terminal branching, crown profile, foliage, materials.
-3. Validate after each meaningful change:
+3. Keep the seed fixed and patch only `probe.activeControls`. Change layers in this order: dimensions, trunk/crown transition, primary traced scaffold, crown openings, branch-supported foliage, leaf packet, materials.
+4. Validate after each meaningful change and inspect the returned probe:
 
    ```bash
    npm run tree -- validate <output.recipe.json> --json
    ```
 
-4. Open the nearest built-in preset in the studio and transfer reviewed values through controls or source code.
-5. Save a new iteration with a specific visual note. Preserve accepted historical revisions.
-6. Render front, side/oblique and top. Compare silhouette and structure before colour or texture.
-7. Run `npm test` and `npm run build` after integrating a preset.
+5. Render fixed front, side/oblique and top cameras. Compare measurements, traced axes and openings, name the earliest mismatch, and change one related control group.
+6. Save a new iteration with a specific visual hypothesis. Preserve accepted historical revisions.
+7. Run `npm test` and `npm run build` after integrating a preset or changing source/catalog behavior.
 
 Use `.codex/agents/tree-recipe-author.md` for recipe work and `.codex/agents/tree-visual-qa.md` for independent acceptance.
 

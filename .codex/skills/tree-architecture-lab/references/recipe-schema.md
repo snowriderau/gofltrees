@@ -14,6 +14,12 @@ npm run tree -- job <preset-id> --json
 
 `new` never overwrites an existing file. `validate` reports every value changed by normalisation. Treat non-empty changes as author review items, not harmless formatting.
 
+Schema validity proves that a value can be stored. It does not prove that the selected architecture family consumes that path. Before authoring, run `show` and restrict geometry changes to `probe.activeControls`. After editing a recipe, run `validate` and inspect the returned probe to confirm consumption.
+
+Some builders bound or saturate inputs internally. An LLM must not infer effective geometry from the public schema range alone. Use fixed-seed A/B renders when a control's effect is uncertain and record the observed effective range. A recipe full of inactive or saturated values is not an authored tree.
+
+For non-Stone-Pine recipes, the normalizer mirrors several branch controls into `architectureParameters`. When applying a patch programmatically, update the canonical and mirrored value together or remove the stale alias before normalizing. In particular, check branch order, plan torsion, midspan sag and terminal recovery in the `validate` output; an older `architectureParameters` value can otherwise take precedence over a new `branches` value.
+
 ## Field groups
 
 - `heightM`: world-space total height.
@@ -23,6 +29,8 @@ npm run tree -- job <preset-id> --json
 - `materials`: six-digit hex bark, foliage and foliage-tip colours.
 
 Architecture-specific fields may be added, but shared controls must retain stable meanings. `species` identifies a biological target; `architecture` identifies implemented geometry behavior. They are not interchangeable.
+
+Image-led work should be handed off as a small path/value delta with evidence for each change, not a complete recipe reconstructed from model defaults. See `docs/qwen-visual-brief.md` for the patch shape.
 
 ## Catalog contract
 

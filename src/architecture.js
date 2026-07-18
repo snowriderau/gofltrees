@@ -216,6 +216,11 @@ function architectureName(recipe) {
 function updateArchitectureControlCopy(recipe) {
   const cottonwood = recipe.architecture === 'cottonwood-decurrent-tiered';
   const stonePine = recipe.architecture === 'stone-pine-whorled';
+  const eucalypt = ['eucalypt-sympodial', 'eucalypt-irregular-ascending'].includes(recipe.architecture);
+  byId('clearRatioLabel').textContent = eucalypt ? 'First-fork height influence' : 'Clear trunk / branch start';
+  byId('clearRatioHelp').textContent = eucalypt
+    ? 'Moves the generated first fork through this family’s bounded formula; the generated height is reported beside the viewer.'
+    : 'Sets the clear-trunk datum used by the selected family.';
   byId('coreFillLabel').textContent = stonePine ? 'Connected crown core' : 'Interior crown fill';
   byId('coreFillHelp').textContent = cottonwood
     ? 'Increases branch-supported foliage allocation inside the crown; it does not add a solid core.'
@@ -236,15 +241,23 @@ function updateControlCapabilities(recipe, build = null) {
   const declared = build?.activeControls
     ?? build?.group.userData?.activeControls
     ?? build?.group.userData?.consumedControls;
-  const active = consumedControlIds(recipe);
+  const declaredIsAuthoritative = Array.isArray(declared) && declared.some((path) => (
+    path === 'heightM'
+      || path.startsWith('trunk.')
+      || path.startsWith('branches.')
+      || path.startsWith('crown.')
+  ));
+  const active = declaredIsAuthoritative
+    ? new Set(['assetId', 'seed'])
+    : consumedControlIds(recipe);
   if (Array.isArray(declared) && declared.length > 0) {
     const paths = new Set(declared.flatMap((path) => path.split('|')));
     for (const [controlId, candidates] of Object.entries(CONTROL_RECIPE_PATHS)) {
       if (candidates.some((candidate) => paths.has(candidate))) active.add(controlId);
     }
   }
-  EZ_TREE_CONTROL_IDS.forEach((id) => active.add(id));
   updateArchitectureControlCopy(recipe);
+  updateOutputs();
   let disabledCount = 0;
   for (const id of controlIds) {
     const input = byId(id);
@@ -567,20 +580,25 @@ function rebuild() {
     const summary = recipeSummary(workingRecipe);
     const selectedPreset = SIGNATURE_PRESETS[presetSelect.value];
     byId('hudPreset').textContent = selectedPreset?.label ?? 'Custom recipe';
-    byId('hudStructure').textContent = workingRecipe.architecture === 'stone-pine-whorled'
+    const structureStats = currentBuild.structureStats ?? currentBuild.group.userData?.structureStats;
+    byId('hudStructure').textContent = structureStats?.firstForkHeightM
+      ? `${summary.trunks} trunks · first fork ${Math.round(structureStats.firstForkHeightRatio * 100)}% · crown ${Math.round((1 - workingRecipe.crown.heightM / workingRecipe.heightM) * 100)}%`
+      : (workingRecipe.architecture === 'stone-pine-whorled'
       ? `${summary.trunks} trunks · ${workingRecipe.branches.whorls} whorls · crown ${summary.crownBasePercent}%`
-      : `${summary.trunks} trunks · crown starts ${summary.crownBasePercent}%`;
+      : `${summary.trunks} trunks · crown starts ${summary.crownBasePercent}%`);
     byId('hudGeometry').textContent = `${currentBuild.triangles.toLocaleString()} tri · ${currentBuild.drawCalls} draw calls`;
     byId('heightRule').textContent = `${summary.heightM.toFixed(1)} m`;
     byId('metricHeight').textContent = `${summary.heightM.toFixed(1)} m`;
     byId('metricCrown').textContent = `${summary.crownWidthM.toFixed(1)} × ${summary.crownDepthM.toFixed(1)} m`;
     const authoredBand = workingRecipe.architectureParameters?.attachmentBandM
       ?? workingRecipe.branches.attachmentBandM;
-    byId('metricBranchStart').textContent = authoredBand
+    byId('metricBranchStart').textContent = structureStats?.firstForkHeightM
+      ? `${structureStats.firstForkHeightM.toFixed(1)} m · generated first fork`
+      : (authoredBand
       ? `${(workingRecipe.heightM * workingRecipe.trunk.clearRatio).toFixed(1)}–${Math.max(workingRecipe.heightM * workingRecipe.trunk.clearRatio + 0.8, authoredBand[1]).toFixed(1)} m · authored`
       : (workingRecipe.branches.attachmentScatterM > 0
         ? `${summary.firstBranchMinM.toFixed(1)}–${summary.firstBranchMaxM.toFixed(1)} m · ${summary.crownBasePercent}% datum`
-        : `${summary.crownBaseM.toFixed(1)} m / ${summary.crownBasePercent}%`);
+        : `${summary.crownBaseM.toFixed(1)} m / ${summary.crownBasePercent}%`));
     byId('metricTrunks').textContent = workingRecipe.architectureParameters?.sharedBase
       ? `${summary.trunks} fused axes`
       : String(summary.trunks);
