@@ -6,6 +6,12 @@ import './styles.css';
 import './architecture.css';
 import { buildProceduralSignatureTree } from './procedural-signature-tree.js';
 import {
+  TREE_EXPORT_PROFILES,
+  deriveTreeExportRecipe,
+  supportsTreeExportProfile,
+  treeExportFileSuffix,
+} from './tree-export-profile.js';
+import {
   BUILT_IN_ITERATIONS,
   SIGNATURE_PRESETS,
   cloneRecipe,
@@ -42,7 +48,8 @@ scene.fog = new THREE.FogExp2(0xc5ddf0, 0.0045);
 
 const viewer = byId('viewer');
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 350);
-const requestedView = new URLSearchParams(location.search).get('view');
+const pageParams = new URLSearchParams(location.search);
+const requestedView = pageParams.get('view');
 camera.position.set(31, 17, 34);
 if (requestedView === 'front') {
   camera.position.set(0, 14, 46);
@@ -102,6 +109,7 @@ scene.add(grid);
 
 let workingRecipe = normaliseRecipe(loadWorkingRecipe());
 let currentBuild = null;
+let currentBuildRecipe = workingRecipe;
 let rebuildTimer = null;
 
 const EZ_TREE_CONTROL_IDS = [
@@ -623,60 +631,98 @@ function recipeHash(recipe) {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
+function selectedExportProfile() {
+  return byId('exportProfile').value;
+}
+
+function updateExportProfileAvailability(recipe) {
+  const select = byId('exportProfile');
+  const saveIteration = byId('saveIteration');
+  const lodOption = select.querySelector(`option[value="${TREE_EXPORT_PROFILES.COURSE_LOD1}"]`);
+  const supported = supportsTreeExportProfile(recipe, TREE_EXPORT_PROFILES.COURSE_LOD1);
+  lodOption.disabled = !supported;
+  if (!supported && select.value === TREE_EXPORT_PROFILES.COURSE_LOD1) {
+    select.value = TREE_EXPORT_PROFILES.DETAILED;
+  }
+  const previewingLod = select.value === TREE_EXPORT_PROFILES.COURSE_LOD1;
+  saveIteration.disabled = previewingLod;
+  saveIteration.title = previewingLod
+    ? 'Switch to Detailed source before saving an editable source iteration.'
+    : '';
+  byId('exportProfileNote').textContent = previewingLod
+    ? 'Same gum scaffold and seed; about one-quarter as many leaves at 1.5× size. Switch back to save the source.'
+    : (supported
+      ? 'Full editable geometry. Switch to Course LOD1 to preview the runtime export.'
+      : 'Full editable geometry. Course LOD1 is currently authored for Eucalyptus trees.');
+}
+
 function rebuild() {
   try {
+    const buildStartedAt = performance.now();
     setStatus('Building deterministic trunk, branch and crown modules…');
     workingRecipe = collectRecipe();
-    const nextBuild = buildProceduralSignatureTree(workingRecipe);
+    updateExportProfileAvailability(workingRecipe);
+    const profile = selectedExportProfile();
+    const effectiveRecipe = deriveTreeExportRecipe(workingRecipe, profile);
+    const nextBuild = buildProceduralSignatureTree(effectiveRecipe);
     disposeBuild(currentBuild);
     currentBuild = nextBuild;
+    currentBuildRecipe = effectiveRecipe;
     scene.add(currentBuild.group);
-    frameRequestedView(workingRecipe, currentBuild);
+    frameRequestedView(effectiveRecipe, currentBuild);
     localStorage.setItem(WORKING_KEY, JSON.stringify(workingRecipe));
 
-    const summary = recipeSummary(workingRecipe);
+    const summary = recipeSummary(effectiveRecipe);
     const selectedPreset = SIGNATURE_PRESETS[presetSelect.value];
     byId('hudPreset').textContent = selectedPreset?.label ?? 'Custom recipe';
     const structureStats = currentBuild.structureStats ?? currentBuild.group.userData?.structureStats;
     byId('hudStructure').textContent = structureStats?.firstWhorlHeightM
       ? `${summary.trunks} trunk · ${structureStats.whorlCount} tiers · first whorl ${Math.round(structureStats.firstWhorlHeightRatio * 100)}%`
       : (structureStats?.firstForkHeightM
-      ? `${summary.trunks} trunks · first fork ${Math.round(structureStats.firstForkHeightRatio * 100)}% · crown ${Math.round((1 - workingRecipe.crown.heightM / workingRecipe.heightM) * 100)}%`
-      : (workingRecipe.architecture === 'stone-pine-whorled'
-      ? `${summary.trunks} trunks · ${workingRecipe.branches.whorls} whorls · crown ${summary.crownBasePercent}%`
+      ? `${summary.trunks} trunks · first fork ${Math.round(structureStats.firstForkHeightRatio * 100)}% · crown ${Math.round((1 - effectiveRecipe.crown.heightM / effectiveRecipe.heightM) * 100)}%`
+      : (effectiveRecipe.architecture === 'stone-pine-whorled'
+      ? `${summary.trunks} trunks · ${effectiveRecipe.branches.whorls} whorls · crown ${summary.crownBasePercent}%`
       : `${summary.trunks} trunks · crown starts ${summary.crownBasePercent}%`));
-    byId('hudGeometry').textContent = `${currentBuild.triangles.toLocaleString()} tri · ${currentBuild.drawCalls} draw calls`;
+    const profileLabel = profile === TREE_EXPORT_PROFILES.COURSE_LOD1 ? 'LOD1 · ' : '';
+    byId('hudGeometry').textContent = `${profileLabel}${currentBuild.triangles.toLocaleString()} tri · ${currentBuild.drawCalls} draw calls`;
     byId('heightRule').textContent = `${summary.heightM.toFixed(1)} m`;
     byId('metricHeight').textContent = `${summary.heightM.toFixed(1)} m`;
     byId('metricCrown').textContent = `${summary.crownWidthM.toFixed(1)} × ${summary.crownDepthM.toFixed(1)} m`;
-    const authoredBand = workingRecipe.architectureParameters?.attachmentBandM
-      ?? workingRecipe.branches.attachmentBandM;
+    const authoredBand = effectiveRecipe.architectureParameters?.attachmentBandM
+      ?? effectiveRecipe.branches.attachmentBandM;
     byId('metricBranchStart').textContent = structureStats?.firstWhorlHeightM
       ? `${structureStats.firstWhorlHeightM.toFixed(1)} m · generated first whorl`
       : (structureStats?.firstForkHeightM
       ? `${structureStats.firstForkHeightM.toFixed(1)} m · generated first fork`
       : (authoredBand
-      ? `${(workingRecipe.heightM * workingRecipe.trunk.clearRatio).toFixed(1)}–${Math.max(workingRecipe.heightM * workingRecipe.trunk.clearRatio + 0.8, authoredBand[1]).toFixed(1)} m · authored`
-      : (workingRecipe.branches.attachmentScatterM > 0
+      ? `${(effectiveRecipe.heightM * effectiveRecipe.trunk.clearRatio).toFixed(1)}–${Math.max(effectiveRecipe.heightM * effectiveRecipe.trunk.clearRatio + 0.8, authoredBand[1]).toFixed(1)} m · authored`
+      : (effectiveRecipe.branches.attachmentScatterM > 0
         ? `${summary.firstBranchMinM.toFixed(1)}–${summary.firstBranchMaxM.toFixed(1)} m · ${summary.crownBasePercent}% datum`
         : `${summary.crownBaseM.toFixed(1)} m / ${summary.crownBasePercent}%`)));
-    byId('metricTrunks').textContent = workingRecipe.architectureParameters?.sharedBase
+    byId('metricTrunks').textContent = effectiveRecipe.architectureParameters?.sharedBase
       ? `${summary.trunks} fused axes`
       : String(summary.trunks);
     byId('metricBranches').textContent = String(
-      workingRecipe.architectureParameters?.primaryPerTree ?? summary.primaryBranches,
+      effectiveRecipe.architectureParameters?.primaryPerTree ?? summary.primaryBranches,
     );
     const foliageStats = currentBuild.foliageStats ?? currentBuild.group.userData?.foliageCoverage;
     byId('metricFoliage').textContent = foliageStats
       ? `${foliageStats.retainedTerminalPaths.toLocaleString()} paths · ${foliageStats.sprayCount.toLocaleString()} sprays`
       : `${(currentBuild.foliageAnchors?.length ?? 0).toLocaleString()} anchors`;
     byId('metricTriangles').textContent = currentBuild.triangles.toLocaleString();
-    byId('metricCostTier').textContent = currentBuild.triangles > 150000
-      ? 'Hero · LOD required'
-      : (currentBuild.triangles > 60000 ? 'Detailed' : 'Lightweight');
+    byId('metricCostTier').textContent = profile === TREE_EXPORT_PROFILES.COURSE_LOD1
+      ? 'Course LOD1'
+      : (currentBuild.triangles > 150000
+        ? 'Hero · LOD available'
+        : (currentBuild.triangles > 60000 ? 'Detailed' : 'Lightweight'));
     byId('metricDrawCalls').textContent = String(currentBuild.drawCalls);
     updateControlCapabilities(workingRecipe, currentBuild);
-    setStatus(`Ready · recipe ${recipeHash(workingRecipe)} · orbit and tune the structure, then save an iteration.`);
+    const sourceHash = recipeHash(workingRecipe);
+    const buildHash = recipeHash(effectiveRecipe);
+    const buildMilliseconds = Math.round(performance.now() - buildStartedAt);
+    setStatus(profile === TREE_EXPORT_PROFILES.COURSE_LOD1
+      ? `Ready in ${buildMilliseconds} ms · Course LOD1 ${buildHash} from source ${sourceHash} · source controls remain editable.`
+      : `Ready in ${buildMilliseconds} ms · recipe ${sourceHash} · orbit and tune the structure, then save an iteration.`);
   } catch (error) {
     console.error(error);
     setStatus(error.message, true);
@@ -780,13 +826,24 @@ function renderIterations() {
 
 presetSelect.addEventListener('change', () => {
   workingRecipe = normaliseRecipe(SIGNATURE_PRESETS[presetSelect.value]);
-  history.replaceState(null, '', `${location.pathname}?preset=${encodeURIComponent(presetSelect.value)}`);
+  const url = new URL(location.href);
+  url.searchParams.set('preset', presetSelect.value);
+  history.replaceState(null, '', url);
   byId('presetNote').textContent = presetDescription(presetSelect.value);
   updateReference(presetSelect.value);
   fillControls(workingRecipe);
   frameRequestedView(workingRecipe);
   rebuild();
   renderIterations();
+});
+
+byId('exportProfile').addEventListener('change', () => {
+  const url = new URL(location.href);
+  if (selectedExportProfile() === TREE_EXPORT_PROFILES.COURSE_LOD1) url.searchParams.set('lod', '1');
+  else url.searchParams.delete('lod');
+  history.replaceState(null, '', url);
+  updateExportProfileAvailability(workingRecipe);
+  rebuild();
 });
 
 const controlIds = [
@@ -829,24 +886,30 @@ byId('exportGlb').addEventListener('click', async () => {
       onlyVisible: true,
       includeCustomExtensions: true,
     });
-    download(result, `${workingRecipe.id}.glb`, 'model/gltf-binary');
-    setStatus('GLB exported · export the recipe beside it so the asset remains editable.');
+    const profile = selectedExportProfile();
+    const suffix = treeExportFileSuffix(profile);
+    download(result, `${workingRecipe.id}${suffix}.glb`, 'model/gltf-binary');
+    setStatus(`${profile === TREE_EXPORT_PROFILES.COURSE_LOD1 ? 'Course LOD1' : 'Detailed'} GLB exported · export the matching recipe beside it.`);
   } catch (error) {
     setStatus(`GLB export failed: ${error.message}`, true);
   }
 });
 
 byId('exportRecipe').addEventListener('click', () => {
+  const profile = selectedExportProfile();
+  const suffix = treeExportFileSuffix(profile);
   const payload = {
-    ...workingRecipe,
+    ...currentBuildRecipe,
     build: {
-      recipeHash: recipeHash(workingRecipe),
+      lodProfile: profile,
+      sourceRecipeHash: recipeHash(workingRecipe),
+      recipeHash: recipeHash(currentBuildRecipe),
       triangles: currentBuild?.triangles ?? null,
       drawCalls: currentBuild?.drawCalls ?? null,
       threeRevision: THREE.REVISION,
     },
   };
-  download(`${JSON.stringify(payload, null, 2)}\n`, `${workingRecipe.id}.recipe.json`, 'application/json');
+  download(`${JSON.stringify(payload, null, 2)}\n`, `${workingRecipe.id}${suffix}.recipe.json`, 'application/json');
 });
 
 byId('saveIteration').addEventListener('click', () => {
@@ -898,9 +961,11 @@ renderer.setAnimationLoop(() => {
 const matchingPreset = Object.keys(SIGNATURE_PRESETS).find((id) => id === workingRecipe.id)
   ?? 'bonnie-doon-h12-triple-umbrella';
 presetSelect.value = matchingPreset;
+if (pageParams.get('lod') === '1') byId('exportProfile').value = TREE_EXPORT_PROFILES.COURSE_LOD1;
 byId('presetNote').textContent = presetDescription(matchingPreset);
 updateReference(matchingPreset);
 fillControls(workingRecipe);
+updateExportProfileAvailability(workingRecipe);
 frameRequestedView(workingRecipe);
 resize();
 rebuild();
